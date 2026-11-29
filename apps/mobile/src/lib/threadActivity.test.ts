@@ -959,7 +959,17 @@ describe("buildThreadFeed", () => {
     ]);
   });
 
-  it("keeps a response with a Claude stop-hook follow-up unfolded", () => {
+  it.each([
+    { type: "system_notice" as const, message: "Stop hook feedback" },
+    {
+      type: "notification" as const,
+      title: "Stop hook asked Claude to continue",
+      source: { kind: "system" as const },
+      outcome: "updated" as const,
+      summary: "Stop hook asked Claude to continue",
+      detail: "Run the tests.",
+    },
+  ])("keeps a response with a stop-hook follow-up unfolded ($type)", (notice) => {
     const opening = {
       ...assistantMessage("2026-06-20T00:00:01.500Z"),
       id: TurnItemId.make("item-opening"),
@@ -972,11 +982,7 @@ describe("buildThreadFeed", () => {
       messageId: MessageId.make("message-answer"),
       text: "The rule is in your global instructions.",
     };
-    const stopHook = {
-      ...base("item-stop-hook", "2026-06-20T00:00:02.600Z", 1),
-      type: "system_notice" as const,
-      message: "Stop hook feedback",
-    };
+    const stopHook = { ...base("item-stop-hook", "2026-06-20T00:00:02.600Z", 1), ...notice };
     const feed = buildThreadFeed([
       projected(userMessage(), 0),
       projected(opening, 1),

@@ -1787,7 +1787,7 @@ export const OrchestrationV2UserMessageInputIntent = Schema.Literals([
 export type OrchestrationV2UserMessageInputIntent =
   typeof OrchestrationV2UserMessageInputIntent.Type;
 
-/** Notices without a level predate it and are warnings. */
+/** A Stop hook or goal evaluator round the provider ran after the turn's answer. */
 const ProviderContinuation = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("stop_hook"),
@@ -1798,6 +1798,7 @@ const ProviderContinuation = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("goal_evaluator") }),
 ]);
 
+/** Notices without a level predate it and are warnings. */
 const OrchestrationV2SystemNoticeLevel = Schema.Literals(["info", "warning", "error"]);
 
 /** A notice about an MCP server that a sign-in from the thread would fix. */
@@ -1942,6 +1943,7 @@ export const OrchestrationV2TurnItem = Schema.Union([
     ...OrchestrationV2TurnItemBaseFields,
     type: Schema.Literal("notification"),
     ...OrchestrationV2Notification.fields,
+    continuation: Schema.optional(ProviderContinuation),
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
@@ -2857,6 +2859,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     ...OrchestrationV2TurnItemJsonBaseFields,
     type: Schema.Literal("notification"),
     ...OrchestrationV2Notification.fields,
+    continuation: Schema.optional(ProviderContinuation),
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemJsonBaseFields,

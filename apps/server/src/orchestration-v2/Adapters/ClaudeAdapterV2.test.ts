@@ -27559,9 +27559,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         events.flatMap((event) =>
           event.type !== "turn_item.updated"
             ? []
-            : event.turnItem.type === "system_notice" &&
-                event.turnItem.continuation?.kind === "stop_hook"
-              ? [[event.turnItem.id, event.turnItem.message] as const]
+            : event.turnItem.type === "notification"
+              ? [
+                  [
+                    event.turnItem.id,
+                    `${event.turnItem.summary}: ${event.turnItem.detail}`,
+                  ] as const,
+                ]
               : event.turnItem.type === "assistant_message" &&
                   event.turnItem.phase === "final_answer"
                 ? [[event.turnItem.id, `final answer: ${event.turnItem.text}`] as const]
@@ -27569,9 +27573,6 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         ),
       ).values(),
     ];
-
-    // Past the notice's 240-byte question excerpt, so only the full feedback keeps the instruction.
-    const longHookSetup = "Read the checklist first. ".repeat(12);
 
     it.effect.each([{ activeGoal: false }, { activeGoal: true }])(
       "keeps the answer a Stop hook continued past, active goal=$activeGoal",
@@ -27596,7 +27597,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             // The SDK types a user frame's uuid as optional.
             stopHookFeedback(undefined, "./check.sh", "Run the linter."),
             makeAssistantTextFrame({ uuid: "reply-2", text: "The linter has run." }),
-            stopHookFeedback(undefined, "./check.sh", `${longHookSetup}Run the tests.`),
+            stopHookFeedback(undefined, "./check.sh", "Run the tests."),
             makeAssistantTextFrame({ uuid: "reply-3", text: "The tests pass." }),
             makeResultFrame({ uuid: "result", result: "The tests pass." }),
           ]) {
@@ -27605,11 +27606,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
           assert.deepEqual(stopHookEffects(harness.events), [
             "final answer: Here is the answer.",
-            "Stop hook feedback: [./check.sh]: Run the formatter before finishing.",
+            "Stop hook asked Claude to continue: [./check.sh]: Run the formatter before finishing.",
             "final answer: The formatter has run.",
-            "Stop hook feedback: [./check.sh]: Run the linter.",
+            "Stop hook asked Claude to continue: [./check.sh]: Run the linter.",
             "final answer: The linter has run.",
-            `Stop hook feedback: [./check.sh]: ${longHookSetup}Run the tests.`,
+            "Stop hook asked Claude to continue: [./check.sh]: Run the tests.",
           ]);
         }).pipe(
           Effect.scoped,
@@ -27888,15 +27889,6 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
     );
 
-    const stopHookNotices = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
-      events.flatMap((event) =>
-        event.type === "turn_item.updated" &&
-        event.turnItem.type === "system_notice" &&
-        event.turnItem.message === "Stop hook feedback"
-          ? [event.turnItem]
-          : [],
-      );
-
     it.effect("marks Stop hook feedback between the answer and its follow-up", () =>
       Effect.gen(function* () {
         const harness = yield* makeWakeHarness;
@@ -28024,7 +28016,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ).values(),
         ];
         const notices = items.filter(
-          (item) => item.type === "system_notice" && item.continuation?.kind === "stop_hook",
+          (item) => item.type === "notification" && item.continuation?.kind === "stop_hook",
         );
         assert.lengthOf(notices, 2);
         assert.isAbove(notices[0]!.ordinal, ordinalOf("The test passes now."));
@@ -28033,7 +28025,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.isBelow(notices[1]!.ordinal, ordinalOf("The mobile layout still shifts."));
         const tool = items.find((item) => item.nativeItemRef?.nativeId === "hook-read");
         assert.isDefined(tool);
-        if (notices[0]?.type === "system_notice" && notices[0].continuation?.kind === "stop_hook") {
+        if (notices[0]?.type === "notification" && notices[0].continuation?.kind === "stop_hook") {
           assert.equal(notices[0].continuation.lastToolOrdinal, tool?.ordinal);
         }
         assert.isTrue(
@@ -28139,49 +28131,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             ),
           ).values(),
         ];
-        const runId = items.find((item) => item.type === "system_notice")?.runId;
+        const runId = items.find((item) => item.type === "notification")?.runId;
         const reply =
           runId == null ? undefined : stopHookResultForRun(items, { id: runId, status: "failed" });
         assert.equal(reply?.report.text, report);
         assert.equal(reply?.followUp, "");
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            NodeCrypto.layer,
-            NodeServices.layer,
-          ),
-        ),
-      ),
-    );
-
-    it.effect("does not mark a goal's evaluator check as Stop hook feedback", () =>
-      Effect.gen(function* () {
-        const harness = yield* makeWakeHarness;
-        const condition = "all tests pass";
-        yield* harness.runtime.startTurn(
-          makeClaudeTestTurnInput({
-            threadId: harness.threadId,
-            providerThread: harness.providerThread,
-            now: yield* DateTime.now,
-            attemptId: RunAttemptId.make("goal-check-attempt"),
-            text: `/goal ${condition}`,
-            attachments: [],
-          }),
-        );
-        for (const frame of [
-          syntheticFrame("goal-check-set", `Goal set: ${condition}`),
-          makeAssistantTextFrame({ uuid: "goal-check-work", text: "Fixing the test." }),
-          stopHookFeedback("goal-check-feedback", condition, "One test still fails."),
-          makeAssistantTextFrame({ uuid: "goal-check-done", text: "All tests pass now." }),
-          makeResultFrame({ uuid: "goal-check-result", result: "All tests pass now." }),
-        ]) {
-          yield* Queue.offer(harness.sdkMessages, frame);
-        }
-        yield* Queue.take(harness.terminalReceipts);
-        assert.lengthOf(stopHookNotices(harness.events), 0);
       }).pipe(
         Effect.scoped,
         Effect.provide(

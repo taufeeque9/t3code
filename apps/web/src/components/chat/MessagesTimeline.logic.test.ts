@@ -1356,7 +1356,10 @@ describe("deriveMessagesTimelineRows", () => {
     ).toBe(true);
   });
 
-  it("keeps turns with a stop-hook self-check fully expanded", () => {
+  it.each([
+    { itemType: "system_notice" as const, label: "Stop hook feedback" },
+    { itemType: "notification" as const, label: "Stop hook asked Claude to continue" },
+  ])("keeps turns with a stop-hook self-check fully expanded ($itemType)", (notice) => {
     const timelineEntries = [
       {
         id: "user-entry",
@@ -1366,7 +1369,7 @@ describe("deriveMessagesTimelineRows", () => {
           id: "user-1" as never,
           role: "user" as const,
           text: "Build it",
-          runId: null,
+          runId: "turn-1" as never,
           createdAt: "2026-01-01T00:00:00Z",
           updatedAt: "2026-01-01T00:00:00Z",
           streaming: false,
@@ -1406,9 +1409,8 @@ describe("deriveMessagesTimelineRows", () => {
           id: "stop-hook-notice",
           createdAt: "2026-01-01T00:00:22Z",
           runId: "turn-1" as never,
-          label: "Stop hook feedback",
           tone: "info" as const,
-          itemType: "system_notice" as const,
+          ...notice,
         },
       },
       {

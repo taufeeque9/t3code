@@ -231,6 +231,7 @@ export function formatStopHookResult(
 }
 
 function continuationOf(item: OrchestrationV2TurnItem) {
+  if (item.type === "notification") return item.continuation;
   if (item.type !== "system_notice") return undefined;
   if (item.continuation !== undefined) return item.continuation;
   // Untyped Stop hook notices can still have a pending result after an upgrade.

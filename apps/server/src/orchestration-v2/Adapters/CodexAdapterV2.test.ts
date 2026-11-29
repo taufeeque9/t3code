@@ -2301,7 +2301,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     {
       name: "managed-network command",
       networkApprovalContext: { host: "example.com", protocol: "https" },
-      asks: true,
+      asks: false,
     },
   ] as const)("full access asks about a $name: $asks", ({ networkApprovalContext, asks }) =>
     Effect.gen(function* () {
@@ -15070,6 +15070,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             { itemId: "permissions", cwd: "/w", reason, permissions },
             { permissions, scope: "turn" },
           ),
+          // Full access accepts command asks without showing them.
           ...request(
             1,
             "item/commandExecution/requestApproval",
@@ -15105,12 +15106,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           ),
           turnCompleted(nativeTurnId),
         ]);
-        const requests = [
-          yield* answerNext,
-          yield* answerNext,
-          yield* answerNext,
-          yield* answerNext,
-        ];
+        const requests = [yield* answerNext, yield* answerNext, yield* answerNext];
         yield* harness.firstTerminal;
 
         assert.deepEqual(
@@ -15123,7 +15119,6 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               "write /w/out\nwrite / (entire filesystem)\nread /w/docs/**/*.md\nwrite unknown path\nnetwork",
               reason,
             ],
-            ["pnpm install\ncwd /w/app\nnetwork https example.com", reason],
             [[...manyFiles.map((file) => `add ${file.path}`), "write /w"].join("\n"), reason],
             ["pnpm run build\ncwd /w/app", reason],
           ],

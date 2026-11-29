@@ -1296,7 +1296,10 @@ function deriveThreadFeedRunFolds(
     for (const activity of entry.activities) {
       const item = activity.projectedItem.item;
       if (item.type === "run_interrupt_result") interruptedRunIds.add(runId);
-      if (item.type === "system_notice" && /^Stop hook\b/u.test(item.message)) {
+      if (
+        (item.type === "notification" && /^Stop hook\b/u.test(item.summary)) ||
+        (item.type === "system_notice" && /^Stop hook\b/u.test(item.message))
+      ) {
         stopHookRunIds.add(runId);
       }
       if (

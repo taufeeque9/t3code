@@ -805,7 +805,7 @@ function isSelfCheckMessage(entry: TimelineEntry): boolean {
 function isStopHookBoundary(entry: TimelineEntry): boolean {
   return (
     entry.kind === "work" &&
-    entry.entry.itemType === "system_notice" &&
+    (entry.entry.itemType === "notification" || entry.entry.itemType === "system_notice") &&
     /^Stop hook\b/iu.test(entry.entry.label.trim())
   );
 }
@@ -1144,7 +1144,7 @@ function deriveTurnFolds(input: {
   }
   const groupsByRunId = new Map<RunId, TurnGroup>();
   const runlessFailedKeys = new Set<RunId>();
-  // A stop-hook notice is a system notice, which belongs to no fold group.
+  // A stop-hook notice belongs to no fold group, and Claude's starts a response.
   const stopHookRunIds = new Set<RunId>();
 
   // Key runless responses per prompt to prevent V2 runs unfolding imported turns.
@@ -1152,6 +1152,9 @@ function deriveTurnFolds(input: {
   let responseKey: RunId | null = null;
   let pendingBoundary: { createdAt: string; anchorEntryId: string } | null = null;
   for (const [index, entry] of input.timelineEntries.entries()) {
+    if (isStopHookBoundary(entry) && entry.kind === "work" && entry.entry.runId) {
+      stopHookRunIds.add(entry.entry.runId);
+    }
     if (timelineEntryStartsResponse(entry)) {
       const nextEntry = input.timelineEntries[index + 1];
       pendingBoundary = nextEntry
@@ -1161,9 +1164,6 @@ function deriveTurnFolds(input: {
       runlessKey = boundaryRunId == null ? RunId.make(`runless:${entry.id}`) : null;
       responseKey = boundaryRunId ?? runlessKey;
       continue;
-    }
-    if (isStopHookBoundary(entry) && entry.kind === "work" && entry.entry.runId) {
-      stopHookRunIds.add(entry.entry.runId);
     }
     if (entry.kind === "message" && timelineEntryIsSteer(entry)) {
       const steerRunId = entry.message.runId ?? responseKey;

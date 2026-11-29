@@ -263,7 +263,6 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
 import {
   makeSubagentChildThread,
   makeSubagentConversationArtifacts,
-  STOP_HOOK_FEEDBACK_NOTICE,
   stopHookQuestion,
   subagentThreadTitle,
 } from "@t3tools/provider-core/server/subagentProjection";
@@ -3109,13 +3108,11 @@ function claudeStopHookFeedback(message: SDKMessage): string | undefined {
   return text.startsWith(prefix) ? text.slice(prefix.length) : undefined;
 }
 
-function claudeContinuation(message: SDKMessage, goal: OrchestrationV2ProviderGoal | null) {
-  const feedback = claudeStopHookFeedback(message);
-  if (feedback === undefined) return undefined;
-  if (goal !== null && feedback.startsWith(`[${goal.objective}]: `))
-    return { kind: "goal_evaluator" as const };
-  const question = stopHookQuestion(feedback);
-  return { kind: "stop_hook" as const, ...(question === undefined ? {} : { question }) };
+function isClaudeGoalEvaluatorFeedback(
+  feedback: string,
+  goal: OrchestrationV2ProviderGoal | null,
+): boolean {
+  return goal !== null && feedback.startsWith(`[${goal.objective}]: `);
 }
 
 /** The CLI confirms a goal change as a synthetic reply; the goal row shows that change instead. */
@@ -5725,7 +5722,7 @@ interface ActiveClaudeTurnContext {
   readonly startedAt: DateTime.Utc;
   readonly itemOrdinals: Map<string, number>;
   stopHook?: {
-    readonly notice: Extract<OrchestrationV2TurnItem, { type: "system_notice" }>;
+    readonly notice: Extract<OrchestrationV2TurnItem, { type: "notification" }>;
     lastToolOrdinal?: number;
     toolResponseIds?: Set<string>;
   };
@@ -11988,61 +11985,96 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 finalAnswer: true,
               });
             }
-          }
-          yield* trackClaudeGoal({ nativeThreadId: liveQuery.nativeThreadId, context, message });
-
-          const continuation = claudeContinuation(
-            message,
-            goalsByNativeThread.get(liveQuery.nativeThreadId) ?? null,
-          );
-          if (
-            message.type === "user" &&
-            continuation !== undefined &&
-            (continuation.kind === "stop_hook" || context.stopHook !== undefined)
-          ) {
-            yield* closeStopHook(context);
-            const title =
-              continuation.kind === "stop_hook"
-                ? STOP_HOOK_FEEDBACK_NOTICE
-                : "Goal evaluator feedback";
-            const now = yield* DateTime.now;
             const nativeItemId =
               message.uuid ?? `stop-hook:${context.providerTurnId}:${context.itemOrdinals.size}`;
-            const notice = {
-              id: idAllocator.derive.turnItemFromProviderItem({
-                driver: CLAUDE_PROVIDER,
-                nativeItemId,
-              }),
-              threadId: context.input.threadId,
-              runId: context.input.runId,
-              nodeId: context.input.rootNodeId,
-              providerThreadId: context.input.providerThread.id,
-              providerTurnId: context.providerTurnId,
-              nativeItemRef: {
-                driver: CLAUDE_PROVIDER,
-                nativeId: nativeItemId,
-                strength: message.uuid === undefined ? "weak" : "strong",
+            yield* closeStopHook(context);
+            const question = stopHookQuestion(stopHookFeedback);
+            context.stopHook = {
+              notice: {
+                id: idAllocator.derive.turnItemFromProviderItem({
+                  driver: CLAUDE_PROVIDER,
+                  nativeItemId,
+                }),
+                threadId: context.input.threadId,
+                runId: context.input.runId,
+                nodeId: context.input.rootNodeId,
+                providerThreadId: context.input.providerThread.id,
+                providerTurnId: context.providerTurnId,
+                nativeItemRef: {
+                  driver: CLAUDE_PROVIDER,
+                  nativeId: nativeItemId,
+                  strength: message.uuid === undefined ? "weak" : "strong",
+                },
+                parentItemId: null,
+                ordinal: yield* resolveItemOrdinal(context, nativeItemId),
+                type: "notification",
+                status: "completed",
+                title: "Stop hook asked Claude to continue",
+                source: { kind: "system" },
+                outcome: "updated",
+                summary: "Stop hook asked Claude to continue",
+                detail: stopHookFeedback.trim(),
+                continuation: {
+                  kind: "stop_hook",
+                  ...(question === undefined ? {} : { question }),
+                },
+                startedAt: now,
+                completedAt: now,
+                updatedAt: now,
               },
-              parentItemId: null,
-              ordinal: yield* resolveItemOrdinal(context, nativeItemId),
-              type: "system_notice",
-              status: "completed",
-              title,
-              message:
-                continuation.kind === "stop_hook" && stopHookFeedback !== undefined
-                  ? `${title}: ${stopHookFeedback.trim()}`
-                  : title,
-              level: "info",
-              continuation,
-              startedAt: now,
-              completedAt: now,
-              updatedAt: now,
-            } satisfies OrchestrationV2TurnItem;
-            if (continuation.kind === "stop_hook") context.stopHook = { notice };
+            };
             yield* emitProviderEvent({
               type: "turn_item.updated",
               driver: CLAUDE_PROVIDER,
-              turnItem: notice,
+              turnItem: context.stopHook.notice,
+            });
+          }
+          yield* trackClaudeGoal({ nativeThreadId: liveQuery.nativeThreadId, context, message });
+
+          // A goal check closes the Stop hook round before it, so its reply is not a hook answer.
+          if (
+            message.type === "user" &&
+            stopHookFeedback !== undefined &&
+            context.stopHook !== undefined &&
+            isClaudeGoalEvaluatorFeedback(
+              stopHookFeedback,
+              goalsByNativeThread.get(liveQuery.nativeThreadId) ?? null,
+            )
+          ) {
+            yield* closeStopHook(context);
+            const now = yield* DateTime.now;
+            const nativeItemId =
+              message.uuid ?? `goal-check:${context.providerTurnId}:${context.itemOrdinals.size}`;
+            yield* emitProviderEvent({
+              type: "turn_item.updated",
+              driver: CLAUDE_PROVIDER,
+              turnItem: {
+                id: idAllocator.derive.turnItemFromProviderItem({
+                  driver: CLAUDE_PROVIDER,
+                  nativeItemId,
+                }),
+                threadId: context.input.threadId,
+                runId: context.input.runId,
+                nodeId: context.input.rootNodeId,
+                providerThreadId: context.input.providerThread.id,
+                providerTurnId: context.providerTurnId,
+                nativeItemRef: {
+                  driver: CLAUDE_PROVIDER,
+                  nativeId: nativeItemId,
+                  strength: message.uuid === undefined ? "weak" : "strong",
+                },
+                parentItemId: null,
+                ordinal: yield* resolveItemOrdinal(context, nativeItemId),
+                type: "system_notice",
+                status: "completed",
+                title: "Goal evaluator feedback",
+                message: "Goal evaluator feedback",
+                level: "info",
+                continuation: { kind: "goal_evaluator" },
+                startedAt: now,
+                completedAt: now,
+                updatedAt: now,
+              },
             });
           }
 

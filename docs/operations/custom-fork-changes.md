@@ -244,7 +244,8 @@ configured (the default) upstream's step changes nothing.
 **On conflict:** keep the call after upstream's default and fallback resolution
 in each new-thread path, and keep the pick ahead of upstream's driver-only
 fallback in `resolveTarget`. If upstream adds account ranking for new or child
-threads, compare it with this one and ask before retiring either.
+threads, keep its ranking and re-apply what this one adds (per-model buckets,
+the 95% threshold) on top of it.
 
 ### Limits bars: short names
 
@@ -289,35 +290,35 @@ keep both sides. If upstream ships assignees, take theirs and delete this.
 ### Chat: stop-hook follow-ups
 
 A Claude stop hook appends a self-check reply after the real final response, in
-the same turn. Upstream treats the last assistant message of a turn as its answer
-and folds everything before it under "Worked for ...", which hides the final
-response. The fork marks the hook and leaves such turns unfolded:
+the same turn. Upstream marks the hook with a "Stop hook asked Claude to
+continue" notification (#27747) but still treats the last assistant message of a
+turn as its answer and folds everything before it under "Worked for ...", which
+hides the final response. The fork leaves such turns unfolded:
 
-- `ClaudeAdapterV2.ts`: `isClaudeStopHookFeedback` turns the SDK's synthetic
-  `Stop hook feedback:` frame into a `Stop hook feedback` system notice. A
-  `/goal` evaluator check arrives the same way and is skipped, since upstream
-  tracks it as goal progress.
 - `MessagesTimeline.logic.ts` (web) and `threadActivity.ts` (mobile): a run with
-  that notice does not fold. Web also keeps the older `Self-check` reply-text
-  match for turns recorded before the notice existed.
+  a notice or notification whose text starts with "Stop hook" does not fold
+  (Claude's notification, Codex's `Stop hook feedback` system notice). Web checks
+  before the notification starts a new response. Web also keeps the older
+  `Self-check` reply-text match for turns recorded before either existed.
 
 Do not rely on the reply text alone: Claude does not always open its follow-up
 with "Self-check", and turns that didn't were folded.
 
-**On conflict:** keep the adapter notice and both fold checks, with their tests
-("marks Stop hook feedback between the answer and its follow-up", "keeps turns
-with a stop-hook self-check fully expanded", "keeps a response with a Claude
-stop-hook follow-up unfolded"). Retire them only once those fold tests pass on
-upstream's code without the fork's checks.
+**On conflict:** keep both fold checks, with their tests ("keeps turns with a
+stop-hook self-check fully expanded", "keeps a response with a stop-hook
+follow-up unfolded"). Retire them only once those fold tests pass on upstream's
+code without the fork's checks.
 
 ### Delegation: Stop hook results
 
 Codex correlates a blocked `stop` notification with the injected `hookPrompt`
 before opening a Stop hook round. Its redundant-final text check resets at that
-boundary. Completed native item IDs still suppress replays. Claude classifies
-synthetic root Stop feedback and goal evaluator feedback separately. Both adapters
-persist the boundary kind on an ordered notice. The selector consumes that kind,
-while the clients still use the Stop hook notice for folding.
+boundary. Completed native item IDs still suppress replays. Claude's Stop hook
+boundary is upstream's notification item, which the fork gives an optional
+`continuation` (contracts) with the hook's question; a goal evaluator check that
+follows a hook round adds a `goal_evaluator` system notice, since upstream emits
+nothing for it. Codex persists its boundary on a system notice. The selector
+(`continuationOf`) reads `continuation` from either.
 
 The selector chooses the last provider turn with a reply before comparing item
 ordinals, which can overlap across turns. In that turn, it uses item start times
@@ -335,16 +336,8 @@ interrupted run keeps its effective outcome and includes the report as partial
 work, plus any completed hook answer. Upstream's provider stop reason
 (`withStopNotice`) ends the result as it does any other.
 
-Upstream's #27747 publishes the reply before a Stop hook continuation as the
-final answer and adds a "Stop hook asked Claude to continue" notification item
-with the same item id as the fork's notice. The fork keeps upstream's publish
-and its parser (`claudeStopHookFeedback`) and drops that notification item, since
-folding and delegation read the fork's notice. The notice's message carries the
-full feedback (`Stop hook feedback: …`), which upstream's item kept in its detail.
-
-**Open item:** When the actual question follows more than 240 UTF-8 bytes of
-setup, **Hook asked** can show only the setup. Preserve an identifiable question
-or provide a way to read the full prompt when the excerpt is cut.
+When the question follows more than 240 UTF-8 bytes of setup, **Hook asked**
+shows only the setup; the notification's `detail` keeps the full feedback.
 
 One labelled string serves the parent notification and the existing `summary`
 and `latestTerminalSummary` fields. Separate result fields would require every
@@ -561,7 +554,7 @@ submodule. Project grouping still uses the canonical identity.
 
 **On conflict:** keep upstream's listing and re-apply `repositoryCheckouts`,
 the `requireProject` lookup, and the shell override. If upstream lists forks or
-submodules itself, compare and ask which to keep.
+submodules itself, take its listing and keep only what it lacks.
 
 ### Desktop: secondary windows
 
@@ -603,8 +596,8 @@ thread context menu's "Open in new window" opens that thread.
   `scripts/verify-preload-bundle.mjs` stubs `process.argv` for the preload.
 
 **On conflict:** keep the `isSecondary` branches in `createWindow` and the
-preload split. If upstream adds multi-window support, compare and ask which to
-keep.
+preload split. If upstream adds multi-window support, take it and keep only
+what it lacks (duplicating the focused route, per-window bridge limits).
 
 ### Telemetry is opt-in
 
@@ -649,8 +642,8 @@ Scheduled tasks that archive their run threads all ended as failed.
 
 **On conflict:** upstream's open fix (#23451) instead refuses archiving a thread
 with an active run, which would make these agents' archive calls fail. If it
-lands, keep the own-agent deferral on top of it and ask which behavior to keep
-for other callers.
+lands, keep the own-agent deferral on top of it and take upstream's refusal for
+other callers.
 
 ### Chat: highlighted phrases in agent replies
 
@@ -692,8 +685,8 @@ per-device rule list, each rule with its own color.
 - Mobile is not supported: it renders replies through a separate native markdown
   library.
 
-**On conflict:** if upstream adds message highlighting, compare it and ask
-Taufeeque which to keep. A change to `wordsHast` or `wordsOptions` only needs the
+**On conflict:** if upstream adds message highlighting, move the rules onto its
+mechanism and keep the per-rule colors and negation guards. A change to `wordsHast` or `wordsOptions` only needs the
 `highlight` option re-applied.
 
 ### Desktop: client settings follow edits to their file
@@ -747,10 +740,10 @@ overwritten. The fork picks such edits up while the app runs and keeps them.
 theirs and keep only what it lacks (patch saves, own-write suppression, all
 windows).
 
-### Full access: no shell safety prompts that cannot remove anything
+### Full access: no command approval prompts
 
-Full access should not stop a run for a command approval. Claude's shell
-safety check still asks anyway.
+Full access should not stop a run for a command approval. Two provider checks
+still asked anyway.
 
 - `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts` (`canUseTool`):
   in bypass mode, with no matching ask rule, allow the CLI's "can't be sure it
@@ -758,15 +751,21 @@ safety check still asks anyway.
   after its rm detector found no removal in the command, and it fires on syntax
   its parser cannot read, such as zsh's `${(f)…}`. Commands that do contain rm
   keep upstream's automatic refusal. One row in the shell-safety table of
-  `ClaudeAdapterV2.test.ts` covers it.
+  `ClaudeAdapterV2.test.ts` covers it. Upstream's #38581 denies the same ask on
+  purpose; the fork's allow runs first, and upstream's test row expecting the
+  denial is dropped.
+- `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`: upstream's
+  #40773 accepts Codex's dangerous-command asks in full access but still asks
+  for managed-network commands and under an explicit `approvalPolicy` or
+  `sandboxPolicy`. The fork drops those exceptions from upstream's condition, so
+  full access accepts every command ask; upstream's "full access asks about a
+  managed-network command" row expects no ask, and its approval-scope test no
+  longer shows that command's prompt.
 
-Upstream's #38581 denies the same ask on purpose, matching its "dangerous
-removal" wording; the fork's allow runs first, and upstream's test row expecting
-the denial is dropped.
-
-**On conflict:** keep it as a small patch on upstream's handler. Retire it if
-the SDK starts exposing the CLI's `removalRule`, or upstream allows unparsed
-commands in bypass mode.
+**On conflict:** keep both as small patches on upstream's handlers. Retire the
+Claude one if the SDK starts exposing the CLI's `removalRule`, or upstream allows
+unparsed commands in bypass mode. Retire the Codex one if upstream accepts every
+command ask in full access.
 
 ### Thread details: research hub links
 
@@ -791,14 +790,6 @@ the client has not loaded, so it does not take scrolling to find.
 **On conflict:** keep the rows next to their `getNativeChildWork` neighbours.
 
 ## Retired: superseded by upstream
-
-### Codex full access accepts command approvals
-
-Retired on 2026-11-29 when upstream's #40773 accepted Codex's dangerous-command
-approvals in full access. Upstream still asks when the request carries network
-approval context or a network policy amendment, or when an explicit
-`approvalPolicy` or `sandboxPolicy` override is set; the fork's patch accepted
-every command approval.
 
 ### Cite without the multi-click wait
 
