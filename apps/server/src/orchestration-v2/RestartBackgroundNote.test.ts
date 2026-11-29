@@ -256,7 +256,7 @@ it("does not repeat the note when a steer restarts the run on a new attempt", ()
 
 it.each([
   { promptDropped: undefined, delivered: true },
-  { promptDropped: true, delivered: false },
+  { promptDropped: true as const, delivered: false },
 ])(
   "an earlier attempt's turn delivers the run's prompt unless it was dropped ($promptDropped)",
   ({ promptDropped, delivered }) => {

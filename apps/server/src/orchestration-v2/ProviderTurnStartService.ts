@@ -2005,7 +2005,7 @@ export const layer: Layer.Layer<
               });
         const claudeAccountSwitch =
           historyInstanceId !== undefined && historyInstanceId !== run.providerInstanceId;
-        if (claudeAccountSwitch) {
+        if (claudeAccountSwitch && nativeSessionId !== null) {
           const preparedProviderThread = yield* loadFromProvider(
             Effect.gen(function* () {
               if (adapters.getMetadata === undefined) {
