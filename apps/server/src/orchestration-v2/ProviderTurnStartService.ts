@@ -80,11 +80,13 @@ import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import {
+  accountSwitchStoppedBackgroundWorkNote,
   isRestartNoteContinuation,
   pendingRestartCancelledBackgroundWork,
   pendingStoppedDelegatedTasks,
   restartCancelledBackgroundWorkNote,
   stoppedDelegatedTasksNote,
+  runPromptDelivered,
 } from "./RestartBackgroundNote.ts";
 
 export class ProviderTurnStartError extends Schema.TaggedError<ProviderTurnStartError>()(
@@ -1082,6 +1084,10 @@ export const layer: Layer.Layer<
           ? ""
           : restartCancelledBackgroundWorkNote(restartCancelledWork),
         stoppedTasks.length === 0 ? "" : stoppedDelegatedTasksNote(stoppedTasks),
+        run.accountSwitchStoppedBackgroundWork === undefined ||
+        runPromptDelivered(run, projection.providerTurns, projection.attempts)
+          ? ""
+          : accountSwitchStoppedBackgroundWorkNote(run.accountSwitchStoppedBackgroundWork),
       ]
         .filter((part) => part !== "")
         .join("\n\n");
