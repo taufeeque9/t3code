@@ -455,8 +455,13 @@ it.effect(
           .toSorted(),
         ["p1 acme/api#7 +20", "p1 acme/web#7 +10", "p2 acme/api#7 +20", "p2 acme/api#8 +20"],
       );
-      yield* service.detail({ projectId: "p1" as ProjectId, repository: "acme/api", number: 2 });
+      const tracked = yield* service.detail({
+        projectId: "p1" as ProjectId,
+        repository: "acme/api",
+        number: 2,
+      });
       assert.deepStrictEqual(detailCwds, ["/ws/api"]);
+      assert.notExists(tracked.submodule);
       // A pull request named by number alone has no one repository to default to.
       assert.notExists((yield* service.addressedProject("p1" as ProjectId))?.repositoryIdentity);
     }),
@@ -5961,6 +5966,65 @@ it.effect("keeps a fork project's canonical change requests on that project", ()
   }),
 );
 
+it.effect("keeps each tracked fork's canonical change requests on its own checkout", () =>
+  Effect.gen(function* () {
+    const forkOf = (repository: string, fork: string) => {
+      const identity = project({
+        id: "x",
+        title: "x",
+        workspaceRoot: "/x",
+        repository,
+      }).repositoryIdentity!;
+      return {
+        ...identity,
+        locator: { ...identity.locator, remoteName: "upstream" },
+        origin: {
+          canonicalKey: `github.com/${fork.toLowerCase()}`,
+          remoteUrl: `https://github.com/${fork}.git`,
+          displayName: fork,
+        },
+      };
+    };
+    const identities: Record<string, OrchestrationProjectShell["repositoryIdentity"]> = {
+      "/ws/one": forkOf("up/one", "me/one"),
+      "/ws/two": forkOf("up/two", "me/two"),
+    };
+    const acted: Array<readonly [string, string]> = [];
+    const service = yield* makeService({
+      projects: [
+        {
+          ...project({ id: "p1", title: "workspace", workspaceRoot: "/ws" }),
+          trackedFolders: [
+            { name: "one", path: "/ws/one", discovered: true },
+            { name: "two", path: "/ws/two", discovered: true },
+          ],
+        },
+      ],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          runAction: ({ cwd, repository }) => Effect.sync(() => void acted.push([cwd, repository])),
+        }),
+      ],
+      resolveRepositoryIdentity: (cwd) => Effect.succeed(identities[cwd] ?? null),
+    });
+
+    const close = (host?: string) =>
+      service.runAction({
+        projectId: "p1" as ProjectId,
+        ...(host === undefined ? {} : { host }),
+        repository: "up/two",
+        number: 4,
+        action: "close",
+      });
+    yield* close("github.com");
+    yield* close();
+    assert.deepStrictEqual(acted, [
+      ["/ws/two", "up/two"],
+      ["/ws/two", "up/two"],
+    ]);
+  }),
+);
+
 it.effect("keeps a fork's upstream change requests off a plain clone of that upstream", () =>
   Effect.gen(function* () {
     const acted: Array<readonly [string, string]> = [];
@@ -6065,6 +6129,7 @@ it.effect("lists a direct submodule's change requests and acts on them from its 
     };
     const detail = yield* service.detail(reference);
     assert.strictEqual(detail.workspaceRoot, submoduleRoot);
+    assert.isTrue(detail.submodule);
     assert.strictEqual(detail.projectId, "deception");
     assert.deepStrictEqual(read, [submoduleRoot]);
 

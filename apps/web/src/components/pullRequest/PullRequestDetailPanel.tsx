@@ -883,10 +883,7 @@ export function PullRequestDetailPanel({
   const newThread = useNewThreadHandler();
   const { environments } = useEnvironments();
   // A submodule's change request is checked out in a directory only this environment knows.
-  const submoduleRoot =
-    detail && project !== undefined && detail.workspaceRoot !== project.workspaceRoot
-      ? detail.workspaceRoot
-      : null;
+  const submoduleRoot = detail?.submodule === true ? detail.workspaceRoot : null;
   const pickableEnvironments =
     context === "page" && submoduleRoot === null
       ? resolvePickableEnvironments(
@@ -908,12 +905,9 @@ export function PullRequestDetailPanel({
   const acting =
     pickableEnvironments.find((entry) => entry.environmentId === chosenEnvironmentId) ?? null;
   const actingEnvironmentId = acting?.environmentId ?? environmentId;
+  // Until the detail loads, a submodule's change request would check out in the parent's root.
   const checkoutRoot =
-    submoduleRoot ??
-    acting?.workspaceRoot ??
-    detail?.workspaceRoot ??
-    project?.workspaceRoot ??
-    null;
+    detail == null ? null : (submoduleRoot ?? acting?.workspaceRoot ?? detail.workspaceRoot);
   const canOperateThread = useEnvironmentScope(actingEnvironmentId, AuthOrchestrationOperateScope);
   const prepareThread = usePreparePullRequestThreadAction({
     environmentId: actingEnvironmentId,

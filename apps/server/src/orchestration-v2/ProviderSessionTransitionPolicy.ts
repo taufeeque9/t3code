@@ -1,8 +1,14 @@
-import type {
-  ModelSelection,
-  ProviderDriverKind,
-  ProviderInteractionMode,
-  RuntimeMode,
+import {
+  isDeliveredProviderTurn,
+  type ModelSelection,
+  type OrchestrationV2ProviderThread,
+  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2Run,
+  type OrchestrationV2RunAttempt,
+  type ProviderDriverKind,
+  type ProviderInstanceId,
+  type ProviderInteractionMode,
+  type RuntimeMode,
 } from "@t3tools/contracts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 
@@ -91,4 +97,66 @@ export function decideProviderSessionTransition(input: {
 
   // Apply interaction mode on the next turn.
   return { type: "reuse" };
+}
+
+const settledAttemptStatuses = new Set<OrchestrationV2RunAttempt["status"]>([
+  "completed",
+  "interrupted",
+  "failed",
+  "cancelled",
+  "superseded",
+]);
+
+/** The account that last ran a native conversation before the attempt now starting, including an earlier attempt of its run. */
+export function lastNativeHistoryInstance(input: {
+  readonly nativeThreadId: string;
+  readonly run: Pick<OrchestrationV2Run, "ordinal" | "activeAttemptId">;
+  readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "ordinal">>;
+  readonly attempts: ReadonlyArray<
+    Pick<
+      OrchestrationV2RunAttempt,
+      "id" | "runId" | "attemptOrdinal" | "providerInstanceId" | "providerThreadId" | "status"
+    > &
+      Partial<Pick<OrchestrationV2RunAttempt, "nativeThreadId">>
+  >;
+  readonly providerThreads: ReadonlyArray<
+    Pick<OrchestrationV2ProviderThread, "id"> & {
+      readonly nativeThreadRef: { readonly nativeId: string | null } | null;
+    }
+  >;
+  readonly providerTurns: ReadonlyArray<
+    Pick<OrchestrationV2ProviderTurn, "runAttemptId" | "promptDropped">
+  >;
+}): ProviderInstanceId | undefined {
+  const ranAttemptIds = new Set(
+    input.providerTurns.filter(isDeliveredProviderTurn).map((turn) => turn.runAttemptId),
+  );
+  const runOrdinals = new Map(input.runs.map((run) => [run.id, run.ordinal]));
+  let latest:
+    | { readonly order: readonly [number, number]; readonly instance: ProviderInstanceId }
+    | undefined;
+  for (const attempt of input.attempts) {
+    const runOrdinal = runOrdinals.get(attempt.runId);
+    if (
+      runOrdinal === undefined ||
+      runOrdinal > input.run.ordinal ||
+      attempt.id === input.run.activeAttemptId ||
+      !settledAttemptStatuses.has(attempt.status) ||
+      !ranAttemptIds.has(attempt.id)
+    )
+      continue;
+    const nativeId =
+      attempt.nativeThreadId ??
+      input.providerThreads.find((thread) => thread.id === attempt.providerThreadId)
+        ?.nativeThreadRef?.nativeId;
+    if (nativeId !== input.nativeThreadId) continue;
+    const order = [runOrdinal, attempt.attemptOrdinal] as const;
+    if (
+      latest === undefined ||
+      order[0] > latest.order[0] ||
+      (order[0] === latest.order[0] && order[1] > latest.order[1])
+    )
+      latest = { order, instance: attempt.providerInstanceId };
+  }
+  return latest?.instance;
 }

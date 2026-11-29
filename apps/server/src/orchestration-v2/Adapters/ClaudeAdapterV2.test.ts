@@ -27561,12 +27561,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             ? []
             : event.turnItem.type === "system_notice" &&
                 event.turnItem.continuation?.kind === "stop_hook"
-              ? [
-                  [
-                    event.turnItem.id,
-                    `${event.turnItem.title}: ${event.turnItem.continuation.question}`,
-                  ] as const,
-                ]
+              ? [[event.turnItem.id, event.turnItem.message] as const]
               : event.turnItem.type === "assistant_message" &&
                   event.turnItem.phase === "final_answer"
                 ? [[event.turnItem.id, `final answer: ${event.turnItem.text}`] as const]
@@ -27574,6 +27569,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         ),
       ).values(),
     ];
+
+    // Past the notice's 240-byte question excerpt, so only the full feedback keeps the instruction.
+    const longHookSetup = "Read the checklist first. ".repeat(12);
 
     it.effect.each([{ activeGoal: false }, { activeGoal: true }])(
       "keeps the answer a Stop hook continued past, active goal=$activeGoal",
@@ -27598,7 +27596,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             // The SDK types a user frame's uuid as optional.
             stopHookFeedback(undefined, "./check.sh", "Run the linter."),
             makeAssistantTextFrame({ uuid: "reply-2", text: "The linter has run." }),
-            stopHookFeedback(undefined, "./check.sh", "Run the tests."),
+            stopHookFeedback(undefined, "./check.sh", `${longHookSetup}Run the tests.`),
             makeAssistantTextFrame({ uuid: "reply-3", text: "The tests pass." }),
             makeResultFrame({ uuid: "result", result: "The tests pass." }),
           ]) {
@@ -27611,7 +27609,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             "final answer: The formatter has run.",
             "Stop hook feedback: [./check.sh]: Run the linter.",
             "final answer: The linter has run.",
-            "Stop hook feedback: [./check.sh]: Run the tests.",
+            `Stop hook feedback: [./check.sh]: ${longHookSetup}Run the tests.`,
           ]);
         }).pipe(
           Effect.scoped,

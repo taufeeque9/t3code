@@ -20,6 +20,7 @@ import {
   PullRequestUnavailableError,
   resolvePullRequestAuthorFilter,
   type OrchestrationProjectShell,
+  type RepositoryIdentity,
   type ProjectId,
   type PullRequestAction,
   type PullRequestActionInput,
@@ -380,6 +381,9 @@ export interface SupportedProject {
   readonly api: PullRequestProviderApi;
   readonly kind: SourceControlProviderKind;
   readonly repository: string;
+  /** The repository a fork checkout tracks, whose change requests it also serves. */
+  readonly trackedRepository?: string | undefined;
+  readonly submodule?: true | undefined;
   readonly host: string;
   /** Unlike Azure repository names, remotes are unique across an organization. */
   readonly remote: string;
@@ -387,6 +391,12 @@ export interface SupportedProject {
 }
 
 type ResolvedProject = Effect.Effect<SupportedProject, PullRequestError>;
+
+/** A project seen from one checkout; `trackedRepository` is set when the checkout lists its fork. */
+type RepositoryCheckout = OrchestrationProjectShell & {
+  readonly trackedRepository?: string;
+  readonly submodule?: true;
+};
 
 interface WorkspaceProjects {
   /** Every project read, with its repository identity resolved. */
@@ -409,11 +419,6 @@ const sharedProjectReads = Context.Reference<{
     Effect.Effect<Option.Option<OrchestrationProjectShell>, ProjectService.ProjectOperationError>
   >;
 } | null>("t3/PullRequestService/sharedProjectReads", { defaultValue: () => null });
-
-interface TrackedRepository {
-  readonly root: string;
-  readonly repository: string | null;
-}
 
 interface RepositoryBatch {
   readonly key: string;
@@ -956,36 +961,48 @@ export const make = Effect.gen(function* () {
    * own, then its initialized direct submodules', each on its fork when it has one. A repository
    * opened as a project outranks the same repository as another project's submodule.
    */
-  const repositoryCheckouts = (projects: ReadonlyArray<OrchestrationProjectShell>) =>
-    Effect.forEach(
+  const repositoryCheckouts = (projects: ReadonlyArray<OrchestrationProjectShell>) => {
+    const checkout = (
+      project: OrchestrationProjectShell,
+      identity: RepositoryIdentity,
+      workspaceRoot: string,
+    ): RepositoryCheckout => {
+      const repositoryIdentity =
+        RepositoryIdentityResolver.changeRequestRepositoryIdentity(identity);
+      const tracked =
+        repositoryIdentity === identity
+          ? null
+          : sourceControlDefinitions.repositorySelector(identity);
+      return {
+        ...project,
+        workspaceRoot,
+        repositoryIdentity,
+        ...(tracked === null ? {} : { trackedRepository: tracked }),
+      };
+    };
+    return Effect.forEach(
       projects,
       (project) =>
         repositoryIdentities.resolveSubmodules(project.workspaceRoot).pipe(
           Effect.map((submodules) =>
             submodules.map((identity) => ({
-              ...project,
-              workspaceRoot: identity.rootPath,
-              repositoryIdentity:
-                RepositoryIdentityResolver.changeRequestRepositoryIdentity(identity),
+              ...checkout(project, identity, identity.rootPath),
+              submodule: true as const,
             })),
           ),
         ),
       { concurrency: REPOSITORY_CONCURRENCY },
     ).pipe(
-      Effect.map((submodules) => [
+      Effect.map((submodules): ReadonlyArray<RepositoryCheckout> => [
         ...projects.map((project) =>
           project.repositoryIdentity == null
             ? project
-            : {
-                ...project,
-                repositoryIdentity: RepositoryIdentityResolver.changeRequestRepositoryIdentity(
-                  project.repositoryIdentity,
-                ),
-              },
+            : checkout(project, project.repositoryIdentity, project.workspaceRoot),
         ),
         ...submodules.flat(),
       ]),
     );
+  };
 
   const listWorkspaceProjects = (
     filter: Pick<PullRequestListInput, "projectId" | "projectIds" | "host">,
@@ -1131,6 +1148,10 @@ export const make = Effect.gen(function* () {
             api: withRateLimitBackoff(api, host, rateLimits),
             kind,
             repository,
+            ...(project.trackedRepository === undefined
+              ? {}
+              : { trackedRepository: project.trackedRepository }),
+            ...(project.submodule === undefined ? {} : { submodule: project.submodule }),
             host,
             remote:
               repositoryKey ??
@@ -1145,7 +1166,7 @@ export const make = Effect.gen(function* () {
       }),
     );
 
-  /** One project read per shared sweep, for both the project listing and its tracked upstream. */
+  /** One project read per shared sweep. */
   const readShell = (projectId: ProjectId) =>
     Effect.flatMap(sharedProjectReads, (shared) => {
       if (shared === null || !shared.open) return projects.getShell(projectId);
@@ -1157,32 +1178,10 @@ export const make = Effect.gen(function* () {
       );
     });
 
-  /** The upstream a fork project tracks while its change-request features target the fork. */
-  const trackedRepository = (projectId: ProjectId): Effect.Effect<TrackedRepository | null> =>
-    readShell(projectId).pipe(
-      Effect.flatMap(
-        Option.match({
-          onNone: () => Effect.succeed(null),
-          onSome: (shell) =>
-            (shell.repositoryIdentity != null
-              ? Effect.succeed(shell.repositoryIdentity)
-              : repositoryIdentities.resolve(shell.workspaceRoot)
-            ).pipe(
-              Effect.map((identity) => ({
-                root: shell.workspaceRoot,
-                repository: sourceControlDefinitions.repositorySelector(identity),
-              })),
-            ),
-        }),
-      ),
-      Effect.orElseSucceed(() => null),
-    );
-
   // Azure derives organization from the checkout; require the matching repository.
   const requireProject = (ref: PullRequestRef): Effect.Effect<SupportedProject, PullRequestError> =>
     listWorkspaceProjects({ projectId: ref.projectId }).pipe(
-      Effect.zip(trackedRepository(ref.projectId)),
-      Effect.flatMap(([{ supported }, tracked]): ResolvedProject => {
+      Effect.flatMap(({ supported }): ResolvedProject => {
         const repository = ref.repository.trim();
         const host = ref.host?.trim().toLowerCase();
         const match = supported.find(
@@ -1191,17 +1190,17 @@ export const make = Effect.gen(function* () {
             (host === undefined || host === candidate.host),
         );
         if (match !== undefined) return Effect.succeed(match);
-        const forkRoot = supported.find(
+        const fork = supported.find(
           (candidate) =>
-            candidate.project.workspaceRoot === tracked?.root &&
+            candidate.trackedRepository?.toLowerCase() === repository.toLowerCase() &&
             (host === undefined || host === candidate.host),
         );
-        if (forkRoot && tracked?.repository?.toLowerCase() === repository.toLowerCase()) {
+        if (fork !== undefined) {
           return Effect.succeed({
-            ...forkRoot,
+            ...fork,
             repository,
             remote: sourceControlDefinitions.repositoryKeyFromRemote(
-              `https://${forkRoot.host}/${repository}`,
+              `https://${fork.host}/${repository}`,
             ),
           });
         }
@@ -2112,6 +2111,7 @@ export const make = Effect.gen(function* () {
             projectId: project.project.id,
             projectTitle: project.project.title,
             workspaceRoot: project.project.workspaceRoot,
+            ...(project.submodule === undefined ? {} : { submodule: true }),
             repository: project.repository,
             number: changeRequest.number,
             title: changeRequest.title,

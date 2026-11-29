@@ -99,6 +99,7 @@ import {
   stoppedDelegatedTasksNote,
   runPromptDelivered,
 } from "./RestartBackgroundNote.ts";
+import { lastNativeHistoryInstance } from "./ProviderSessionTransitionPolicy.ts";
 
 export class ProviderTurnStartError extends Schema.TaggedError<ProviderTurnStartError>()(
   "ProviderTurnStartError",
@@ -1991,28 +1992,19 @@ export const layer: Layer.Layer<
             handoff.delivery?.status === "pending",
         );
         const nativeSessionId = providerThread.nativeThreadRef.nativeId;
-        const previousNativeRun =
-          session.driver !== "claudeAgent"
+        const historyInstanceId =
+          session.driver !== "claudeAgent" || nativeSessionId === null
             ? undefined
-            : projection.runs.findLast(
-                (previous) =>
-                  previous.ordinal < run.ordinal &&
-                  projection.providerThreads.some(
-                    (thread) =>
-                      thread.id === previous.providerThreadId &&
-                      thread.nativeThreadRef?.nativeId === nativeSessionId,
-                  ) &&
-                  (previous.status === "completed" ||
-                    previous.status === "failed" ||
-                    previous.status === "interrupted") &&
-                  projection.providerTurns.some(
-                    (turn) => turn.runAttemptId === previous.activeAttemptId,
-                  ),
-              );
+            : lastNativeHistoryInstance({
+                nativeThreadId: nativeSessionId,
+                run,
+                runs: projection.runs,
+                attempts: projection.attempts,
+                providerThreads: projection.providerThreads,
+                providerTurns: projection.providerTurns,
+              });
         const claudeAccountSwitch =
-          session.driver === "claudeAgent" &&
-          previousNativeRun !== undefined &&
-          previousNativeRun.providerInstanceId !== run.providerInstanceId;
+          historyInstanceId !== undefined && historyInstanceId !== run.providerInstanceId;
         if (claudeAccountSwitch) {
           const preparedProviderThread = yield* loadFromProvider(
             Effect.gen(function* () {
@@ -2022,13 +2014,7 @@ export const layer: Layer.Layer<
                   cause: "Claude account history metadata is unavailable.",
                 });
               }
-              if (nativeSessionId === null) {
-                return yield* new ProviderTurnStartError({
-                  runId,
-                  cause: "Claude account continuation has no native session ID.",
-                });
-              }
-              const source = yield* adapters.getMetadata(previousNativeRun.providerInstanceId);
+              const source = yield* adapters.getMetadata(historyInstanceId);
               const target = yield* adapters.getMetadata(run.providerInstanceId);
               if (source.continuationKey === target.continuationKey) return providerThread;
               const prefix = "claude:projects:";

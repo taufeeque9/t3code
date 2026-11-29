@@ -18,6 +18,7 @@ import {
   pendingRestartCancelledBackgroundWork,
   pendingStoppedDelegatedTasks,
   restartContinuationNote,
+  runPromptDelivered,
   stoppedDelegatedTasksNote,
   mergeRestartCancelledBackgroundWork,
   sessionBackgroundWork,
@@ -252,6 +253,33 @@ it("does not repeat the note when a steer restarts the run on a new attempt", ()
   assert.deepEqual(pending([firstAttempt, RunAttemptId.make("attempt:2b")], true), []);
   assert.deepEqual(pending([firstAttempt, RunAttemptId.make("attempt:2b")], false), lost);
 });
+
+it.each([
+  { promptDropped: undefined, delivered: true },
+  { promptDropped: true, delivered: false },
+])(
+  "an earlier attempt's turn delivers the run's prompt unless it was dropped ($promptDropped)",
+  ({ promptDropped, delivered }) => {
+    const switched = run(2, claudeThread, { activeAttemptId: RunAttemptId.make("attempt:2b") });
+    const firstAttempt = RunAttemptId.make("attempt:2a");
+    assert.equal(
+      runPromptDelivered(
+        switched,
+        [
+          {
+            runAttemptId: firstAttempt,
+            ...(promptDropped === undefined ? {} : { promptDropped }),
+          },
+        ],
+        [
+          { id: firstAttempt, runId: switched.id },
+          { id: RunAttemptId.make("attempt:2b"), runId: switched.id },
+        ],
+      ),
+      delivered,
+    );
+  },
+);
 
 it("counts a prompted mid-turn or chained continuation as delivering the note", () => {
   const cut = run(1, claudeThread, { status: "cancelled", restartCancelledBackgroundWork: lost });

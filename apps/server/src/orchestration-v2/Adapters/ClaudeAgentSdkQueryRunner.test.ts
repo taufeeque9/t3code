@@ -1308,6 +1308,69 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude session
     ),
   );
 
+  it.effect("reads a subagent's model from another account's config dir", () =>
+    Effect.gen(function* () {
+      const configDir = accountConfigDir();
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(configDir, { recursive: true, force: true })),
+      );
+      const agentId = "a1b2c3d4e5f6a7b8c";
+      const subagents = NodePath.join(
+        configDir,
+        "projects",
+        "-t3-claude-history-test-project",
+        sessionId,
+        "subagents",
+      );
+      NodeFS.mkdirSync(subagents, { recursive: true });
+      NodeFS.writeFileSync(
+        NodePath.join(subagents, `agent-${agentId}.jsonl`),
+        [
+          {
+            type: "user",
+            uuid: "bbbbbbbb-0000-4000-8000-000000000001",
+            parentUuid: null,
+            isSidechain: true,
+            agentId,
+            sessionId,
+            timestamp: "2026-10-15T00:00:01.000Z",
+            cwd: projectDir,
+            message: { role: "user", content: "inspect the layout" },
+          },
+          {
+            type: "assistant",
+            uuid: "bbbbbbbb-0000-4000-8000-000000000002",
+            parentUuid: "bbbbbbbb-0000-4000-8000-000000000001",
+            isSidechain: true,
+            agentId,
+            sessionId,
+            timestamp: "2026-10-15T00:00:02.000Z",
+            cwd: projectDir,
+            message: {
+              id: "msg_subagent",
+              role: "assistant",
+              model: "claude-haiku-4-5",
+              content: [{ type: "text", text: "Layout inspected." }],
+            },
+          },
+        ]
+          .map((line) => JSON.stringify(line))
+          .join("\n") + "\n",
+      );
+      const runner = yield* ClaudeAgentSdkQueryRunner;
+      const model = yield* runner.subagentModel({
+        sessionId,
+        agentId,
+        dir: projectDir,
+        environment: { ...process.env, CLAUDE_CONFIG_DIR: configDir },
+        threadId: ThreadId.make("thread-subagent-account"),
+        providerSessionId: ProviderSessionId.make("session-subagent-account"),
+      });
+
+      assert.equal(model, "claude-haiku-4-5");
+    }).pipe(Effect.provide(runnerFromSource)),
+  );
+
   it.effect("forks a session stored under another account's config dir", () =>
     Effect.gen(function* () {
       const configDir = accountConfigDir();

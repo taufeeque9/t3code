@@ -247,10 +247,12 @@ export function accountSwitchStoppedBackgroundWorkNote(work: ReadonlyArray<Work>
 /** An earlier attempt of the run started a provider turn, so the provider already saw its prompt. */
 export function runPromptDelivered(
   run: Pick<OrchestrationV2Run, "id" | "activeAttemptId">,
-  providerTurns: ReadonlyArray<Pick<ProviderTurnState, "runAttemptId">>,
+  providerTurns: ReadonlyArray<Pick<ProviderTurnState, "runAttemptId" | "promptDropped">>,
   attempts: ReadonlyArray<Attempt>,
 ): boolean {
-  const delivered = new Set(providerTurns.map((turn) => turn.runAttemptId));
+  const delivered = new Set(
+    providerTurns.filter(isDeliveredProviderTurn).map((turn) => turn.runAttemptId),
+  );
   return attempts.some(
     (attempt) =>
       attempt.runId === run.id && attempt.id !== run.activeAttemptId && delivered.has(attempt.id),

@@ -107,7 +107,9 @@ session. Each account remains a separate provider instance with its own
 - `provider/Drivers/ClaudeSessionHistory.ts` copies the complete native session
   transcript and its auxiliary directory into the destination account's projects
   tree. `ProviderTurnStartService.ts` transfers from the last account that
-  actually ran that native conversation, then resumes the same native ID.
+  actually ran that native conversation (`lastNativeHistoryInstance` in
+  `ProviderSessionTransitionPolicy.ts`: the latest settled attempt with a
+  delivered prompt, earlier attempts of the same run included), then resumes the same native ID.
   Transfers preserve unrelated sessions and atomically publish the transcript.
   A missing or unreadable source fails the switch instead of sending a portable
   handoff. Switching back copies the updated native history back in full. Accounts
@@ -119,7 +121,8 @@ session. Each account remains a separate provider instance with its own
   condition from `switchFromActiveProvider`.
 - `ClaudeAdapterV2.ts`'s query runner looks up subagent transcripts through
   upstream's Claude history worker (`claudeHistoryWorker.ts`, the
-  `getSubagentMessages` method) when the instance's `CLAUDE_CONFIG_DIR` differs
+  `getSubagentMessages` method), for both the launch tool-use id and the
+  subagent's model, when the instance's `CLAUDE_CONFIG_DIR` differs
   from the server's. Upstream already forks sessions that way but still reads
   subagent transcripts in-process, which finds nothing for an account with its
   own `homePath`. Drop this once upstream routes that lookup through the worker.
@@ -336,7 +339,8 @@ Upstream's #27747 publishes the reply before a Stop hook continuation as the
 final answer and adds a "Stop hook asked Claude to continue" notification item
 with the same item id as the fork's notice. The fork keeps upstream's publish
 and its parser (`claudeStopHookFeedback`) and drops that notification item, since
-folding and delegation read the fork's notice.
+folding and delegation read the fork's notice. The notice's message carries the
+full feedback (`Stop hook feedback: …`), which upstream's item kept in its detail.
 
 **Open item:** When the actual question follows more than 240 UTF-8 bytes of
 setup, **Hook asked** can show only the setup. Preserve an identifiable question
@@ -495,8 +499,10 @@ migration 50's tables added, and `Migrations.test.ts` upgrades it. If upstream r
 the fixture, redo that: shift its IDs from 50 up by one and add the row and tables.
 
 `reconcileV2PreviewMigration` only matches an `OrchestrationV2` row at 53 or 54,
-which the fork's ledger does not use. Its upstream fixture test is removed;
-the reconciliation implementation remains upstream-owned.
+which the fork's ledger does not use. Likewise `migrate-dev-db.ts`'s
+`forgetPeerLinksPreviewHistory` only matches peer-links preview rows at 68-70,
+where the fork has `WebhookDedupe` onward. Both upstream fixture tests are
+removed; the implementations remain upstream-owned.
 
 **On conflict:** preserve the fork's ledger while taking upstream's migration
 implementations. Retiring a feature does not retire its applied migration.
@@ -533,21 +539,25 @@ submodule. Project grouping still uses the canonical identity.
   `requireProject` picks the project's entry for the requested repository
   rather than `supported[0]`, and its host fallback prefers the requested
   project, so a fork project's canonical pull requests stay on it.
-  `checkout` exposes the shell to the review guide. The
-  tracked-upstream lookup reads the project shell through `readShell`, which
-  shares upstream's per-sweep cache (`withSharedProjectReads`).
+  `checkout` exposes the shell to the review guide. Each
+  checkout (root, tracked folder or submodule) carries the repository it tracks
+  (`trackedRepository`, read before `changeRequestRepositoryIdentity`), so
+  `requireProject` routes that repository's change requests to the checkout itself.
 - `PullRequestReviewGuideService.ts`: writes from `checkout`'s directory. At
   the project root upstream's `ownPullRequestRepositories` (#39601) accepts the
   canonical repository and its `origin` fork; a submodule's checkout passes its
   own identity instead.
-- Web `PullRequestDetailPanel.tsx`: a submodule pull request checks out in
+- Web `PullRequestDetailPanel.tsx`: a submodule pull request (the server sets
+  `PullRequestDetail.submodule` for submodule checkouts) checks out in
   `detail.workspaceRoot` and offers no other environment; it passes
   `keepsThreadBranch` to upstream's `prepareDraftCheckout`
   (`usePullRequestActions.ts`), so a local checkout leaves the thread's branch
-  alone. `pullRequestProjectAssignment.logic.ts` and
+  alone. Checkout waits for the detail, since only it carries the checkout root.
+  `pullRequestProjectAssignment.logic.ts` and
   mobile `pullRequestEnvironmentFallback.ts` match projects by the fork key.
-  Mobile `usePullRequestThreads.ts` refuses to start work on a submodule's pull
-  request, because its outbox checks out in the project root.
+  Mobile `usePullRequestThreads.ts` refuses to start work on a pull request
+  whose detail has `submodule` set, because its outbox checks out in the
+  project root.
 
 **On conflict:** keep upstream's listing and re-apply `repositoryCheckouts`,
 the `requireProject` lookup, and the shell override. If upstream lists forks or
@@ -565,7 +575,8 @@ thread context menu's "Open in new window" opens that thread.
   saved bounds and `previewManager.setMainWindow`, and refuses webviews.
   Upstream's origin-header policy (#41092) is one listener per session, so main
   installs it and `RemoteRequestHeaders.ts` also strips requests from the
-  `secondaryWebContentsIds` main passes; with main closed, secondaries go without.
+  `secondaryWebContentsIds` main passes. Closing main leaves the listener in
+  place while a secondary is open, and a recreated main replaces it.
   `zoomMain` and `runMainContentsCommand` act on `ElectronWindow.focusedApp`.
 - `ElectronWindow.ts`: `addSecondary`, `focusedApp` and `appWindowFor` track app
   windows apart from popups, and `currentMainOrFirst` skips secondaries (as well

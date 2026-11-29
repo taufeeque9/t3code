@@ -1130,7 +1130,8 @@ export const make = Effect.gen(function* () {
       secondaryWebContentsIds.delete(webContentsId);
       if (remoteRequestHeaderOwner === window) {
         remoteRequestHeaderOwner = null;
-        detachRemoteRequestHeaders();
+        // Open secondaries still use the session's listener; a new main replaces it.
+        if (secondaryWebContentsIds.size === 0) detachRemoteRequestHeaders();
       }
       void runPromise(electronWindow.clearMain(Option.some(window)));
     });
