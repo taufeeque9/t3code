@@ -54,15 +54,22 @@ This checkout is Taufeeque's maintained fork. Its deployment branch and installe
 ### When upstream implements something the fork already has
 
 Every fork feature that upstream reimplements is a merge conflict forever, so
-overlap gets resolved rather than carried.
+overlap gets resolved rather than carried. **Decide it yourself**, then finish the
+merge:
 
-- Compare the two implementations and **ask Taufeeque which to keep**, describing
-  what each does that the other does not. Do not decide this alone.
 - When they are equivalent, take upstream's as-is and delete the fork's, or keep
   the fork's change out entirely. Fewer fork-owned lines means easier merges.
-- When the fork's version does something upstream's does not, prefer the smallest
-  edit **on top of upstream's implementation** over keeping a parallel one, and
-  record why in `docs/operations/custom-fork-changes.md`.
+- When the fork's version does something upstream's does not, keep that behavior
+  as the smallest edit **on top of upstream's implementation**: move the fork's
+  feature onto upstream's items, fields and helpers rather than keeping a
+  parallel one.
+- When upstream deliberately does the opposite of a fork behavior (refuses what
+  the fork allows, asks where the fork accepts), keep the fork's behavior: the
+  fork exists for it.
+
+Record each decision and its reason in `docs/operations/custom-fork-changes.md`,
+and list the decisions in your report so Taufeeque can overrule one. Ask before
+merging only when no option keeps a behavior the inventory records him wanting.
 
 Keep `docs/operations/custom-fork-changes.md` current: it inventories what the
 fork owns, why, and what a future merge should do with it. Update it in the same
