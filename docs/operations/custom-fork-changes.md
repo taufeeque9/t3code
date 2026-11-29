@@ -563,6 +563,9 @@ thread context menu's "Open in new window" opens that thread.
 - `DesktopWindow.ts`: `openWindow` calls `createWindow` with a route. A
   secondary window cascades from the focused one, loads `#<route>`, skips
   saved bounds and `previewManager.setMainWindow`, and refuses webviews.
+  Upstream's origin-header policy (#41092) is one listener per session, so main
+  installs it and `RemoteRequestHeaders.ts` also strips requests from the
+  `secondaryWebContentsIds` main passes; with main closed, secondaries go without.
   `zoomMain` and `runMainContentsCommand` act on `ElectronWindow.focusedApp`.
 - `ElectronWindow.ts`: `addSecondary`, `focusedApp` and `appWindowFor` track app
   windows apart from popups, and `currentMainOrFirst` skips secondaries (as well

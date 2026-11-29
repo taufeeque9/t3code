@@ -148,6 +148,19 @@ describe("RemoteRequestHeaders", () => {
       }),
     );
 
+    assert.deepEqual(
+      stripDesktopOriginHeaders(
+        { ...packagedPolicy, secondaryWebContentsIds: new Set([99]) },
+        {
+          url: "https://remote.example.com/api/test",
+          webContentsId: 99,
+          frame: { parent: null },
+          requestHeaders: { Origin: "t3code://app", "Sec-Fetch-Site": "cross-site" },
+        },
+      ),
+      {},
+    );
+
     assert.isUndefined(
       stripDesktopOriginHeaders(packagedPolicy, {
         url: "https://remote.example.com/api/test",

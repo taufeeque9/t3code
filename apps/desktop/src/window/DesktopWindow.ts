@@ -427,6 +427,7 @@ export const make = Effect.gen(function* () {
   );
   let flushMainWindowBounds: Effect.Effect<void> = Effect.void;
   let remoteRequestHeaderOwner: Electron.BrowserWindow | null = null;
+  const secondaryWebContentsIds = new Set<number>();
 
   const dismissConnectingSplash = Effect.gen(function* () {
     const splash = yield* Ref.getAndSet(splashWindowRef, Option.none());
@@ -1101,12 +1102,15 @@ export const make = Effect.gen(function* () {
 
     // Desktop IPC only answers app windows, so register this one before its renderer can call in.
     yield* isSecondary ? electronWindow.addSecondary(window) : electronWindow.setMain(window);
-    // The policy is one listener per session, so only main owns it; a secondary would replace it.
+    // The policy is one listener per session, so main owns it and covers secondaries by id.
+    const webContentsId = window.webContents.id;
+    if (isSecondary) secondaryWebContentsIds.add(webContentsId);
     const detachRemoteRequestHeaders = isSecondary
       ? () => {}
       : installMainWindowRemoteRequestHeaderPolicy(window.webContents.session, {
           desktopOrigin: getDesktopOrigin(environment.isDevelopment),
-          mainWebContentsId: window.webContents.id,
+          mainWebContentsId: webContentsId,
+          secondaryWebContentsIds,
           clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
           devServerOrigin: Option.getOrUndefined(
             Option.map(environment.devServerUrl, (url) => url.origin),
@@ -1123,6 +1127,7 @@ export const make = Effect.gen(function* () {
       if (!backendHasStarted) mainClosedDuringStartup = true;
       clearDevelopmentLoadRetry();
       clearBoundsPersist();
+      secondaryWebContentsIds.delete(webContentsId);
       if (remoteRequestHeaderOwner === window) {
         remoteRequestHeaderOwner = null;
         detachRemoteRequestHeaders();
