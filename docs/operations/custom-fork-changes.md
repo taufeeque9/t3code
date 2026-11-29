@@ -96,9 +96,11 @@ session. Each account remains a separate provider instance with its own
 
 - `apps/server/src/provider/Drivers/ClaudeHome.ts` keys session continuation on the
   resolved `projects` path, so accounts sharing a transcript tree share continuation.
-  Upstream keys on the home directory instead. The function keeps upstream's
-  optional environment argument so an inherited `CLAUDE_CONFIG_DIR` resolves the
-  same way; upstream's tests for that key are rewritten to the fork's format.
+  Upstream keys on the home directory's real path (#42509), which misses
+  accounts that share only a symlinked `projects` directory. The function keeps
+  upstream's optional environment argument so an inherited `CLAUDE_CONFIG_DIR`
+  resolves the same way; upstream's tests for that key are rewritten to the
+  fork's format.
 
 - `ProviderSessionTransitionPolicy.ts` also permits native continuation between
   Claude accounts with different `claude:projects:` keys.
@@ -136,8 +138,10 @@ restarts what it still needs. The send rebinds the provider-thread row before th
 detach runs, so the detach effect carries the rows bound at dispatch
 (`providerThreadIds`) and `ProviderSessionManager.ts` releases those too. Agent
 and provider messages, hand-offs to another provider, and fresh runs keep
-upstream's behavior. Drop this once upstream lets an instance switch end
-background work.
+upstream's behavior. Upstream's busy-session check (#45373) lets a portable
+hand-off proceed but still refuses `restart_and_resume`; the fork's detach runs
+before it, and upstream's test row expecting that refusal is dropped. Drop this
+once upstream lets an instance switch end background work.
 
 `docs/user/providers-claude.md` describes the switch.
 
@@ -328,6 +332,12 @@ interrupted run keeps its effective outcome and includes the report as partial
 work, plus any completed hook answer. Upstream's provider stop reason
 (`withStopNotice`) ends the result as it does any other.
 
+Upstream's #27747 publishes the reply before a Stop hook continuation as the
+final answer and adds a "Stop hook asked Claude to continue" notification item
+with the same item id as the fork's notice. The fork keeps upstream's publish
+and its parser (`claudeStopHookFeedback`) and drops that notification item, since
+folding and delegation read the fork's notice.
+
 **Open item:** When the actual question follows more than 240 UTF-8 bytes of
 setup, **Hook asked** can show only the setup. Preserve an identifiable question
 or provide a way to read the full prompt when the excerpt is cut.
@@ -475,7 +485,8 @@ migrations from ID 50 onward run one ID later here (`OrchestrationV2` is 56).
 Preserve every released ID/name pair in `Migrations.ts`; renumbering would make
 a later schema change look already applied. `FIRST_V2_MIGRATION_ID` is 56 for the same reason, and
 `Migrations.test.ts` names IDs one higher than upstream's copy, and its file
-registration check compares names only. Append incoming upstream migrations
+registration check compares names only. Upstream's migrations through 120 land at fork IDs through 121.
+Append incoming upstream migrations
 at the next free fork ID and adjust tests that name migration IDs, including
 the dev-database migration test.
 
@@ -517,21 +528,23 @@ submodule. Project grouping still uses the canonical identity.
   checkouts before `resolveRemoteHosts`. Each `SupportedProject.project` is the
   project shell with that checkout's `workspaceRoot` and identity, so every
   provider call and `detail.workspaceRoot` already run in the submodule.
+  It runs after upstream's tracked-folder expansion for multi-repository
+  projects (#44399), so tracked folders get the fork identity too.
   `requireProject` picks the project's entry for the requested repository
   rather than `supported[0]`, and its host fallback prefers the requested
-  project, so a fork project's canonical pull requests stay on it. `listStats`
-  keys by repository. `checkout` exposes the shell to the review guide. The
+  project, so a fork project's canonical pull requests stay on it.
+  `checkout` exposes the shell to the review guide. The
   tracked-upstream lookup reads the project shell through `readShell`, which
   shares upstream's per-sweep cache (`withSharedProjectReads`).
 - `PullRequestReviewGuideService.ts`: writes from `checkout`'s directory. At
   the project root upstream's `ownPullRequestRepositories` (#39601) accepts the
   canonical repository and its `origin` fork; a submodule's checkout passes its
   own identity instead.
-- Web `pullRequestDiffStatKey` includes the repository, because one project can list
-  the same number twice.
 - Web `PullRequestDetailPanel.tsx`: a submodule pull request checks out in
-  `detail.workspaceRoot`, offers no other environment, and a local checkout
-  leaves the thread's branch alone. `pullRequestProjectAssignment.logic.ts` and
+  `detail.workspaceRoot` and offers no other environment; it passes
+  `keepsThreadBranch` to upstream's `prepareDraftCheckout`
+  (`usePullRequestActions.ts`), so a local checkout leaves the thread's branch
+  alone. `pullRequestProjectAssignment.logic.ts` and
   mobile `pullRequestEnvironmentFallback.ts` match projects by the fork key.
   Mobile `usePullRequestThreads.ts` refuses to start work on a submodule's pull
   request, because its outbox checks out in the project root.
@@ -586,11 +599,13 @@ Upstream sends product analytics to `ingest.t3.codes` unless
 variable (a fresh shell, the devbox server) never sends events.
 `T3CODE_TELEMETRY_ENABLED=true` turns it back on.
 
-- `AnalyticsService.ts`: the `T3CODE_TELEMETRY_ENABLED` default is `false`, both
-  at startup and in the desktop shell-consent read inside `telemetryEnabled`. That
-  read decides on its own, because the startup value predates the shell profile.
+- `AnalyticsService.ts`: `enabledByDefault` is `false`, both at startup and in
+  the desktop shell-consent read inside `telemetryEnabled`. That read decides on
+  its own, because the startup value predates the shell profile; upstream gates
+  it on the startup value, which would keep a desktop launched without the
+  variable from ever opting in. Upstream's `DO_NOT_TRACK` still wins.
 - `otelEnvironment.ts`: `isRelayTracingEnabled` requires the variable to be
-  `true`. The desktop renderer's relay answer (`installRelayTelemetryEnabled`) is
+  `true` and honours `DO_NOT_TRACK`; upstream's CI exception is dropped as redundant. The desktop renderer's relay answer (`installRelayTelemetryEnabled`) is
   therefore `false` before shell discovery when the variable is unset, not upstream's `null`. Fork builds carry no relay trace credentials, so this only matters if
   some are configured.
 - `docs/user/telemetry.md` describes the opt-in, and the onboarding
@@ -720,9 +735,8 @@ windows).
 
 ### Full access: no shell safety prompts that cannot remove anything
 
-Full access should not stop a run for a command approval. Two provider checks
-still asked anyway; together they were 14 of the 19 command prompts recorded
-between 2026-10-27 and 2026-11-21.
+Full access should not stop a run for a command approval. Claude's shell
+safety check still asks anyway.
 
 - `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts` (`canUseTool`):
   in bypass mode, with no matching ask rule, allow the CLI's "can't be sure it
@@ -731,20 +745,14 @@ between 2026-10-27 and 2026-11-21.
   its parser cannot read, such as zsh's `${(f)…}`. Commands that do contain rm
   keep upstream's automatic refusal. One row in the shell-safety table of
   `ClaudeAdapterV2.test.ts` covers it.
-- `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`: accept
-  `item/commandExecution/requestApproval` in full access. Upstream's granular
-  full-access policy (#37104, which keeps browser prompts reachable) left Codex's
-  dangerous-command check asking before `rm -rf`. The full-access row of the MCP
-  approval test in `CodexAdapterV2.test.ts` covers it.
 
 Upstream's #38581 denies the same ask on purpose, matching its "dangerous
 removal" wording; the fork's allow runs first, and upstream's test row expecting
 the denial is dropped.
 
-**On conflict:** keep both as small patches on upstream's handlers. Retire the
-Claude one if the SDK starts exposing the CLI's `removalRule`, or upstream allows
-unparsed commands in bypass mode. Retire the Codex one if upstream auto-accepts
-command approvals in full access, or goes back to `approvalPolicy: "never"`.
+**On conflict:** keep it as a small patch on upstream's handler. Retire it if
+the SDK starts exposing the CLI's `removalRule`, or upstream allows unparsed
+commands in bypass mode.
 
 ### Thread details: research hub links
 
@@ -761,13 +769,22 @@ the client has not loaded, so it does not take scrolling to find.
   `getNativeChildWork`; the layer in `server.ts`; the handler in `ws.ts`.
 - `researchHubLinks` in `packages/client-runtime/src/state/orchestration.ts`.
 - `apps/web/src/components/chat/ThreadResearchHubPanel.tsx`, its
-  `researchHub` item in `threadDetailsItems.ts`, one render in
-  `ThreadDetailsPanel.tsx`, and its list selector in `ThreadDetailsCard.tsx`.
+  `researchHub` entry in upstream's reorderable `THREAD_DETAILS_BLOCKS`
+  (`threadDetailsItems.ts`), its block in `ThreadDetailsPanel.tsx`, and its list
+  selector in `ThreadDetailsCard.tsx`.
   Web and desktop only.
 
 **On conflict:** keep the rows next to their `getNativeChildWork` neighbours.
 
 ## Retired: superseded by upstream
+
+### Codex full access accepts command approvals
+
+Retired on 2026-11-29 when upstream's #40773 accepted Codex's dangerous-command
+approvals in full access. Upstream still asks when the request carries network
+approval context or a network policy amendment, or when an explicit
+`approvalPolicy` or `sandboxPolicy` override is set; the fork's patch accepted
+every command approval.
 
 ### Cite without the multi-click wait
 
