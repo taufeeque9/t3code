@@ -1,7 +1,15 @@
 import type { ModelSelection, ProviderInstanceId, RuntimeMode } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import { T, useGT, useMessages } from "gt-react";
-import { type ComponentProps, memo, type MouseEventHandler, use, useId, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  memo,
+  type MouseEventHandler,
+  use,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";

@@ -107,9 +107,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
       focusableWhenDisabled={!isDisabled}
       aria-pressed={props.selected}
       type="button"
-      aria-label={
-        isUnavailable || isContextDisabled ? tooltip : withQuota(props.entry.displayName)
-      }
+      aria-label={isUnavailable || isContextDisabled ? tooltip : withQuota(props.entry.displayName)}
     >
       <ProviderInstanceIcon
         driverKind={props.entry.driverKind}
