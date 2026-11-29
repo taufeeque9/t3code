@@ -37,7 +37,9 @@ The reason the fork exists: an independently branded, self-installing build.
   cannot create one, so the guard reads it as immutable; otherwise an install
   that broke the backend could never be replaced.
   Dependency installation sets `CI=true` so pnpm can replace a stale layout
-  without a TTY. Staged bundles are signed with a stable local identity and
+  without a TTY. It first moves the global `vp` to the repo's vite-plus version:
+  the packaged build installs its staged app outside the repo, where vite-plus
+  1.8 manages pnpm only through a global CLI it accepts. Staged bundles are signed with a stable local identity and
   verified before installation; preserving it avoids changing macOS's app identity
   on each update. Installation waits for a manual quit; `--after-app-exit`
   installs the staged build and relaunches without initiating that quit.

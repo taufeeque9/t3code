@@ -189,6 +189,8 @@ if [[ "$built_commit" != "$desired_commit" || ! -d "$staged_app" ]]; then
   log "Building T3 Code Custom at ${desired_commit:0:12}."
   (
     cd "$repo_dir"
+    # The packaged build installs outside the repo, where only a global vp of the repo's version manages pnpm.
+    "$vp_bin" upgrade --silent "$(sed -n 's/^  vite-plus: \([0-9][^ ]*\)$/\1/p' pnpm-workspace.yaml)"
     # Without a TTY, pnpm only replaces node_modules after a layout change when CI is set.
     CI=true "$vp_bin" install --frozen-lockfile
     env -u GITHUB_REPOSITORY \
