@@ -24,6 +24,7 @@ import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as HostWake from "../background/HostWake.ts";
 
 const decodeUpsertInput = Schema.decodeUnknownEffect(ScheduledTaskUpsertInput);
 
@@ -450,7 +451,10 @@ it.effect(
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
-it.effect("a fixed-time slot missed while the server was off shows on the task", () =>
+it.effect.each([
+  { name: "runs once when the server is back", awake: [true], launches: [2] },
+  { name: "waits out a DarkWake, then runs once", awake: [false, true], launches: [1, 2] },
+])("a fixed-time slot missed while the host slept $name", ({ awake, launches: expected }) =>
   Effect.gen(function* () {
     const at = (hour: number, minute = 0, day = 1) =>
       DateTime.makeZonedUnsafe(
@@ -459,10 +463,12 @@ it.effect("a fixed-time slot missed while the server was off shows on the task",
       );
     yield* TestClock.setTime(DateTime.toEpochMillis(at(8)));
     const launches = yield* Ref.make(0);
+    const fullyAwake = yield* Ref.make(true);
     const layerDependencies = Layer.mergeAll(
       NodeCrypto.layer,
       Scheduler.layer,
       ManagedPolicy.layerTest(),
+      Layer.succeed(HostWake.IsFullyAwake, Ref.get(fullyAwake)),
       Layer.mock(ThreadLaunchService.ThreadLaunchService)({
         launch: () =>
           Ref.update(launches, (count) => count + 1).pipe(
@@ -502,24 +508,24 @@ it.effect("a fixed-time slot missed while the server was off shows on the task",
       }),
     );
 
-    // The server is off across the 09:00 slot and comes back at 09:30.
+    // The host sleeps across the 09:00 slot and wakes at 09:30.
     yield* TestClock.setTime(DateTime.toEpochMillis(at(9, 30)));
+    const afterEachTick: number[] = [];
     const [listed] = yield* withServer(
       Effect.gen(function* () {
         const service = yield* ScheduledTaskService.ScheduledTaskService;
-        yield* TestClock.adjust("6 seconds");
+        for (const state of awake) {
+          yield* Ref.set(fullyAwake, state);
+          yield* TestClock.adjust("6 seconds");
+          afterEachTick.push(yield* Ref.get(launches));
+        }
         return (yield* service.list()).tasks;
       }),
     );
 
     expect(listed?.id).toBe(taskId);
-    expect(yield* Ref.get(launches)).toBe(1);
+    expect(afterEachTick).toEqual(expected);
     expect(listed?.nextRunAt).toBe(DateTime.formatIso(DateTime.toUtc(at(9, 0, 2))));
-    // The skipped slot must not read as the earlier manual run's clean success.
-    expect({ status: listed?.lastRunStatus, error: listed?.lastRunError }).not.toEqual({
-      status: "succeeded",
-      error: null,
-    });
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 

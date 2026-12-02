@@ -791,6 +791,29 @@ the client has not loaded, so it does not take scrolling to find.
 
 **On conflict:** keep the rows next to their `getNativeChildWork` neighbours.
 
+### Scheduled tasks: missed slots run on wake
+
+Taufeeque's laptop sleeps on battery, so a fixed-time task often comes due while
+it sleeps. Upstream drops a slot more than 10 minutes late ("Missed a scheduled
+run because the server was not running"); the fork runs it once when the host is
+back. A run started in a macOS DarkWake stalls when the Mac sleeps again seconds
+later (2026-12-02: three overnight runs died with "Claude sent nothing for 10
+minutes"), so timer-driven runs wait for a full wake.
+
+- `apps/server/src/background/HostWake.ts` and its test: `IsFullyAwake`, read
+  from `ioreg`'s IOPMrootDomain "System Capabilities" graphics bit on macOS and
+  always true elsewhere. Provided to `ScheduledTaskService.layer` in
+  `orchestration-v2/runtimeLayer.ts`.
+- `runDueTasks` in `ScheduledTaskService.ts`: no `isMissedFixedTimeRun` branch,
+  and returns early while `IsFullyAwake` is false. Workflows keep upstream's
+  skip. The missed-slot test in `ScheduledTaskService.schedule.test.ts` covers
+  both cases.
+
+Webhook deliveries are not gated: they run when they arrive, even in a DarkWake.
+
+**On conflict:** keep the two-line `runDueTasks` change on upstream's loop.
+Retire it if upstream catches up missed slots or gates on host wake itself.
+
 ## Retired: superseded by upstream
 
 ### Cite without the multi-click wait
