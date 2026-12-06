@@ -438,6 +438,9 @@ the transcript lands. Upstream's
 `/clear` wins over the chip: an armed fresh session never compacts. This is web
 and desktop only. Upstream's mobile composer has its own chip, on by default:
 an eligible send compacts first unless the chip is tapped (#36872).
+Upstream's web chip became a keep-full-history toggle that still compacts by
+default (`keepFullHistory`, 2026-12); the fork drops that toggle for its
+one-click button.
 
 **On conflict:** keep upstream's offer conditions (`shouldOfferResumeCompaction`)
 and re-apply the opt-in wiring. Retire it if upstream makes plain send the
@@ -902,6 +905,7 @@ on the usage route so the sidebar's Limits entry opens that view in one click
 (`apps/web/src/routes/_chat.usage.tsx`, `SidebarChrome.tsx`). Upstream later added a
 stored metric preference; the route prop overrides it while the search param is
 present, so a deep link still wins and an ordinary visit resumes the last view.
+The Limits entry hides with Usage under upstream's hidden navigation entries.
 
 On 2026-09-07 upstream replaced the per-provider list with the pooled view
 (`UsageLimitsPooled.tsx`), deleting the `ProviderLimits` component the fork's
