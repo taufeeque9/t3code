@@ -1273,14 +1273,27 @@ export const make = Effect.gen(function* () {
           : sourceControlDefinitions.canonicalRepositoryKey(repositoryKey.toLowerCase());
       const key = listCursorKey(host, repositoryKey ?? repository);
       if (api !== null) {
-        const repoProjects = projectIdsByRepoKey.get(key);
-        if (repoProjects === undefined) projectIdsByRepoKey.set(key, [project.id]);
-        else if (!repoProjects.includes(project.id)) repoProjects.push(project.id);
-        const projectRepos = reposByProjectId.get(project.id);
-        const repoEntry: IndexedProjectRepo = { key, host, repository, canonicalKey };
-        if (projectRepos === undefined) reposByProjectId.set(project.id, [repoEntry]);
-        else if (!projectRepos.some((existing) => existing.key === key)) {
-          projectRepos.push(repoEntry);
+        const index = (repoEntry: IndexedProjectRepo) => {
+          const repoProjects = projectIdsByRepoKey.get(repoEntry.key);
+          if (repoProjects === undefined) projectIdsByRepoKey.set(repoEntry.key, [project.id]);
+          else if (!repoProjects.includes(project.id)) repoProjects.push(project.id);
+          const projectRepos = reposByProjectId.get(project.id);
+          if (projectRepos === undefined) reposByProjectId.set(project.id, [repoEntry]);
+          else if (!projectRepos.some((existing) => existing.key === repoEntry.key)) {
+            projectRepos.push(repoEntry);
+          }
+        };
+        index({ key, host, repository, canonicalKey });
+        // A fork checkout's turn can change its upstream's pull requests too.
+        if (project.trackedRepository !== undefined) {
+          index({
+            key: listCursorKey(host, project.trackedRepository),
+            host,
+            repository: project.trackedRepository,
+            canonicalKey: sourceControlDefinitions.canonicalRepositoryKey(
+              `${host}/${project.trackedRepository}`.toLowerCase(),
+            ),
+          });
         }
       }
       if (seen.has(key)) continue;

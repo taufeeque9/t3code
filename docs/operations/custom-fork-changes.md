@@ -321,10 +321,12 @@ code without the fork's checks.
 ### Delegation: Stop hook results
 
 Codex correlates a blocked `stop` notification with the injected `hookPrompt`
-before opening a Stop hook round. Its redundant-final text check resets at that
+before opening a Stop hook round, and the flush there discards retried replies
+a later answer superseded, as upstream's turn completion does (#46778). Its redundant-final text check resets at that
 boundary. Completed native item IDs still suppress replays. Claude's Stop hook
 boundary is upstream's notification item, which the fork gives an optional
-`continuation` (contracts) with the hook's question; a goal evaluator check that
+`continuation` (contracts) with the hook's question, so result reads load `notification`
+items (`SUBAGENT_RESULT_ITEMS`, also used by upstream's workflow agent threads); a goal evaluator check that
 follows a hook round adds a `goal_evaluator` system notice, since upstream emits
 nothing for it. Codex persists its boundary on a system notice. The selector
 (`continuationOf`) reads `continuation` from either.
@@ -537,7 +539,9 @@ submodule. Project grouping still uses the canonical identity.
 - `PullRequestService.ts`: `repositoryCheckouts` expands each project into its
   checkouts in upstream's `readWorkspaceProjects`, after the tracked-folder
   expansion for multi-repository projects (#44399), so tracked folders get the
-  fork identity too, and before `resolveRemoteHosts`. Each `SupportedProject.project` is the
+  fork identity too, and before `resolveRemoteHosts`. A checkout with a
+  `trackedRepository` also indexes that repository, so a turn there refreshes
+  its upstream's pull requests in other clones. Each `SupportedProject.project` is the
   project shell with that checkout's `workspaceRoot` and identity, so every
   provider call and `detail.workspaceRoot` already run in the submodule.
   `requireProject` picks the project's entry for the requested repository

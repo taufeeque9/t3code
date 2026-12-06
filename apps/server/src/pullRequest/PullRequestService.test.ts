@@ -4370,3 +4370,31 @@ it.effect("lists a direct submodule's change requests and acts on them from its 
     assert.deepStrictEqual(acted, [[submoduleRoot, "AlignmentResearch/llm"]]);
   }),
 );
+
+it.effect("a turn in a fork checkout refreshes its upstream's pull requests in another clone", () =>
+  Effect.gen(function* () {
+    let title = "Before";
+    const fork = forkProject();
+    const repository = "NVIDIA-NeMo/RL";
+    const clone = project({
+      id: "p2",
+      title: "upstream clone",
+      workspaceRoot: "/clone",
+      repository,
+    });
+    const service = yield* makeService({
+      projects: [fork, clone],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          getChangeRequest: () => Effect.succeed({ ...hostedChangeRequest("Body"), title }),
+        }),
+      ],
+    });
+    yield* service.list({ state: "open" });
+    const ref = { projectId: clone.id, repository, host: "github.com", number: 7 };
+    assert.strictEqual((yield* service.summary(ref))?.title, "Before");
+    title = "After";
+    yield* service.refreshAfterTurn(fork.id);
+    assert.strictEqual((yield* service.summary(ref))?.title, "After");
+  }),
+);

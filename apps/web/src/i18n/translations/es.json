@@ -16221,6 +16221,7 @@
       "v": "v"
     }
   ],
+  "c9c28229b02ce0c3": "Resalta frases en las respuestas del agente. Una frase coincide con palabras completas sin distinguir mayúsculas; una regla regex usa la sintaxis de JavaScript. Si las coincidencias se solapan, gana la que empieza antes, y la regla más arriba en la lista decide los empates.",
   "4ce1c2a0bd455104": "Restablecer los resaltados al valor predeterminado",
   "695ca91845784446": ["Resaltado ", ["number"]],
   "e1313ceaabab47b3": ["Resaltar ", ["name"]],

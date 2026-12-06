@@ -201,6 +201,17 @@ describe("runMigrations", () => {
   );
 });
 
+it.effect("keeps the retired thread search table that fork migration 50 created", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* runMigrations();
+    const tables = yield* sql`
+      SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'projection_thread_search_units'
+    `;
+    assert.lengthOf(tables, 1);
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
+
 it.effect("upgrades the desktop launch fixture", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

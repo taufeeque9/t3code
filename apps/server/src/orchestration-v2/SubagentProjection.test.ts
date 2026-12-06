@@ -22,6 +22,7 @@ import {
   subagentResultForRun,
   makeSubagentConversationArtifacts,
   PROVIDER_STOP_REASON_SIGNAL,
+  SUBAGENT_RESULT_ITEMS,
 } from "@t3tools/provider-core/server/subagentProjection";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -419,6 +420,29 @@ it("orders a task's assistant messages by turn item, not by timestamps", () => {
   };
   const hookedResult = subagentResultForRun(withHooks, run);
   assert.equal(hookedResult.messageId, report.message.id);
+  // Claude marks the hook with a notification; the records a result read loads must include it.
+  const claudeHook = (ordinal: number) => ({
+    ...report.turnItem,
+    id: TurnItemId.make(`claude-hook-${ordinal}`),
+    ordinal,
+    type: "notification" as const,
+    title: "Stop hook asked Claude to continue",
+    source: { kind: "system" as const },
+    outcome: "updated" as const,
+    summary: "Stop hook asked Claude to continue",
+    continuation: { kind: "stop_hook" as const },
+  });
+  const claudeItems = withHooks.turnItems.map((item) =>
+    item.type === "system_notice" ? claudeHook(item.ordinal) : item,
+  );
+  const loadedTypes: ReadonlyArray<string> = SUBAGENT_RESULT_ITEMS.turnItemTypes;
+  assert.equal(
+    subagentResultForRun(
+      { ...withHooks, turnItems: claudeItems.filter((item) => loadedTypes.includes(item.type)) },
+      run,
+    ).text,
+    hookedResult.text,
+  );
   assert.equal(hookedResult.turnItemId, report.turnItem.id);
   assert.equal(
     hookedResult.text,

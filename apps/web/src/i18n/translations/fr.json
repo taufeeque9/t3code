@@ -16305,6 +16305,7 @@
       "v": "v"
     }
   ],
+  "c9c28229b02ce0c3": "Surligne des expressions dans les réponses de l’agent. Une expression correspond à des mots entiers, sans tenir compte de la casse ; une règle regex utilise la syntaxe JavaScript. Quand des correspondances se chevauchent, celle qui commence en premier l’emporte, et la règle la plus haute dans la liste départage les égalités.",
   "4ce1c2a0bd455104": "Réinitialiser les surlignages à la valeur par défaut",
   "695ca91845784446": ["Surlignage ", ["number"]],
   "e1313ceaabab47b3": ["Surligner ", ["name"]],

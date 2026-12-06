@@ -16260,6 +16260,7 @@
       "v": "v"
     }
   ],
+  "c9c28229b02ce0c3": "Destaca frases nas respostas do agente. Uma frase corresponde a palavras inteiras, sem diferenciar maiúsculas e minúsculas; uma regra regex usa a sintaxe do JavaScript. Quando correspondências se sobrepõem, vence a que começa primeiro, e a regra mais acima na lista desempata.",
   "4ce1c2a0bd455104": "Redefinir os destaques para o padrão",
   "695ca91845784446": ["Destaque ", ["number"]],
   "e1313ceaabab47b3": ["Destacar ", ["name"]],

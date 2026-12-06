@@ -6316,7 +6316,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const question = stopHookQuestion(
                 injected.map((fragment) => fragment.text).join(" "),
               );
-              yield* agentMessageDeltas.flushTurn(payload.turnId);
+              const retried = context.retriedFinalAnswers;
+              yield* agentMessageDeltas.flushTurn(
+                payload.turnId,
+                retried?.size ? (id) => retried.get(id) === "superseded" : undefined,
+              );
               yield* Ref.update(completedFinalAnswerTextsByTurn, (current) => {
                 const next = new Map(current);
                 next.delete(payload.turnId);

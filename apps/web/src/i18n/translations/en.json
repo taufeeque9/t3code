@@ -16032,6 +16032,7 @@
       "v": "v"
     }
   ],
+  "c9c28229b02ce0c3": "Marks phrases in agent replies. A phrase matches whole words in any case; a regex rule uses JavaScript syntax. Where matches overlap, the one that starts first wins, and the rule higher in the list breaks a tie.",
   "4ce1c2a0bd455104": "Reset highlights to default",
   "695ca91845784446": ["Highlight ", ["number"]],
   "e1313ceaabab47b3": ["Highlight ", ["name"]],

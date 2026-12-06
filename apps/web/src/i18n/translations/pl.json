@@ -17599,6 +17599,7 @@
       "v": "v"
     }
   ],
+  "c9c28229b02ce0c3": "Wyróżnia frazy w odpowiedziach agenta. Fraza pasuje do całych słów bez względu na wielkość liter; reguła regex używa składni JavaScript. Gdy dopasowania się nakładają, wygrywa to, które zaczyna się wcześniej, a przy remisie decyduje reguła wyżej na liście.",
   "4ce1c2a0bd455104": "Przywróć domyślne wyróżnienia",
   "695ca91845784446": ["Wyróżnienie ", ["number"]],
   "e1313ceaabab47b3": ["Wyróżnienie ", ["name"]],

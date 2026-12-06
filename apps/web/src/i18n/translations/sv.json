@@ -16146,6 +16146,7 @@
       "v": "v"
     }
   ],
+  "c9c28229b02ce0c3": "Markerar fraser i agentens svar. En fras matchar hela ord oavsett skiftläge; en regex-regel använder JavaScript-syntax. När träffar överlappar vinner den som börjar först, och regeln högre upp i listan avgör vid lika.",
   "4ce1c2a0bd455104": "Återställ markeringar till standard",
   "695ca91845784446": ["Markering ", ["number"]],
   "e1313ceaabab47b3": ["Markera ", ["name"]],

@@ -16297,6 +16297,7 @@
       "v": "v"
     }
   ],
+  "c9c28229b02ce0c3": "Markiert Formulierungen in Agent-Antworten. Eine Formulierung trifft ganze Wörter unabhängig von Groß- und Kleinschreibung; eine Regex-Regel nutzt JavaScript-Syntax. Überschneiden sich Treffer, gewinnt der früher beginnende; bei Gleichstand entscheidet die weiter oben stehende Regel.",
   "4ce1c2a0bd455104": "Hervorhebungen auf Standard zurücksetzen",
   "695ca91845784446": ["Hervorhebung ", ["number"]],
   "e1313ceaabab47b3": [["name"], " hervorheben"],

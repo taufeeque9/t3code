@@ -515,9 +515,9 @@ const SUBAGENT_RESULT_TURN_ITEM_TYPES = [
   "run_interrupt_result",
 ] as const satisfies ReadonlyArray<OrchestrationV2TurnItem["type"]>;
 
-/** Records the Stop hook result selection reads: steers and insertion order besides the result. */
+/** Records the Stop hook result selection reads: steers, Claude's hook notifications and insertion order. */
 export const SUBAGENT_RESULT_ITEMS = {
-  turnItemTypes: [...SUBAGENT_RESULT_TURN_ITEM_TYPES, "user_message"],
+  turnItemTypes: [...SUBAGENT_RESULT_TURN_ITEM_TYPES, "user_message", "notification"],
   turnItemOrder: "insertion",
 } as const;
 

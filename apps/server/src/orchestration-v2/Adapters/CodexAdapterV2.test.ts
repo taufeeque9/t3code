@@ -6404,6 +6404,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const nativeThreadId = `native-${scenario}-thread`;
       const nativeTurnId = `native-${scenario}-turn`;
       const transcript = finalAnswerTranscript(scenario, [
+        // A retry the report superseded must not surface when the hook flushes the turn.
+        { id: "draft", text: "Incomplete retry draft", streamed: true, retry: true },
         { id: "report", text: "The test passes now." },
         { id: "checked", text: "I re-ran it to check." },
         { id: "repeated", text: "The test passes now." },
@@ -6475,8 +6477,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         }),
       );
       yield* harness.awaitTerminal(1);
+      assert.deepEqual(
+        assistantMessages(harness.events).map((event) => event.message.text),
+        ["The test passes now.", "I re-ran it to check.", "The test passes now."],
+      );
       const relevant = harness.events.flatMap((event) =>
         event.type === "turn_item.updated" &&
+        event.turnItem.status !== "cancelled" &&
         (event.turnItem.type === "system_notice" || event.turnItem.type === "assistant_message")
           ? [event.turnItem]
           : [],
