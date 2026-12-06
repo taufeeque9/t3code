@@ -137,8 +137,8 @@ function PullRequestAssigneePicker({
     toastManager.add({
       type: "error",
       title: assigned
-        ? m(msg("Could not assign {logins}", { logins: logins.join(", ") }))
-        : m(msg("Could not unassign {logins}", { logins: logins.join(", ") })),
+        ? m(msg`Could not assign ${{ logins: logins.join(", ") }}`)
+        : m(msg`Could not unassign ${{ logins: logins.join(", ") }}`),
       description: readableFailure(
         squashAtomCommandFailure(result),
         m(msg("The host refused it.")),
@@ -158,22 +158,22 @@ function PullRequestAssigneePicker({
   return (
     <PullRequestCandidatePicker
       icon={<UserPlusIcon className="size-3.5" />}
-      label={gt("Change assignees")}
+      label={gt`Change assignees`}
       allowed={allowed}
-      disabledReason={gt("Changing assignees needs triage access on this repository")}
+      disabledReason={gt`Changing assignees needs triage access on this repository`}
       open={open}
       onOpenChange={onOpenChange}
       query={query}
       onQueryChange={setQuery}
-      searchLabel={gt("Search assignable people")}
+      searchLabel={gt`Search assignable people`}
       isPending={candidatesQuery.isPending && candidatesQuery.data === null}
       error={candidatesQuery.data === null ? candidatesQuery.error : null}
       candidates={candidates}
-      emptyLabel={gt("Nobody can be assigned on this repository.")}
-      noMatchLabel={gt("Nobody assignable matches that.")}
-      errorLabel={gt("The assignable people could not be read.")}
+      emptyLabel={gt`Nobody can be assigned on this repository.`}
+      noMatchLabel={gt`Nobody assignable matches that.`}
+      errorLabel={gt`The assignable people could not be read.`}
       truncated={candidatesQuery.data?.truncated === true}
-      truncatedLabel={gt("This repository has more assignable people than are listed here.")}
+      truncatedLabel={gt`This repository has more assignable people than are listed here.`}
       candidateKey={(candidate) => candidate.login}
       onSelect={(candidate) =>
         setDraft((current) =>
@@ -185,7 +185,7 @@ function PullRequestAssigneePicker({
         <>
           <PullRequestActorLabel actor={candidate} className="min-w-0 flex-1 truncate" />
           {isSelected(draft, candidate.login, isAssigned(candidate)) ? (
-            <CheckIcon aria-label={gt("Assigned")} className="size-3.5 shrink-0" />
+            <CheckIcon aria-label={gt`Assigned`} className="size-3.5 shrink-0" />
           ) : null}
         </>
       )}

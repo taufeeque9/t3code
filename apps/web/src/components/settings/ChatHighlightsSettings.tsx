@@ -45,13 +45,11 @@ export function ChatHighlightsRow() {
   return (
     <SettingsRow
       {...setting("chat-highlights")}
-      description={gt(
-        "Marks phrases in agent replies. A phrase matches whole words in any case; a regex rule uses JavaScript syntax. Where matches overlap, the one that starts first wins, and the rule higher in the list breaks a tie.",
-      )}
+      description={gt`Marks phrases in agent replies. A phrase matches whole words in any case; a regex rule uses JavaScript syntax. Where matches overlap, the one that starts first wins, and the rule higher in the list breaks a tie.`}
       resetAction={
         Equal.equals(rules, DEFAULT_CHAT_HIGHLIGHT_RULES) ? null : (
           <SettingResetButton
-            ariaLabel={gt("Reset highlights to default")}
+            ariaLabel={gt`Reset highlights to default`}
             onClick={() => save(DEFAULT_CHAT_HIGHLIGHT_RULES)}
           />
         )
@@ -110,7 +108,7 @@ function ChatHighlightRuleFields(props: {
 }) {
   const gt = useGT();
   const { rule, onChange } = props;
-  const name = rule.label || gt("Highlight {number}", { number: props.number });
+  const name = rule.label || gt`Highlight ${{ number: props.number }}`;
   const problem = highlightRuleProblem(rule);
   const problemId = useId();
   return (
@@ -120,7 +118,7 @@ function ChatHighlightRuleFields(props: {
           size="sm"
           checked={rule.enabled}
           onCheckedChange={(checked) => onChange({ enabled: Boolean(checked) })}
-          aria-label={gt("Highlight {name}", { name })}
+          aria-label={gt`Highlight ${{ name }}`}
         />
         <FlushedDraftInput
           nativeInput
@@ -128,8 +126,8 @@ function ChatHighlightRuleFields(props: {
           className="w-36"
           value={rule.label}
           maxLength={80}
-          placeholder={gt("Label")}
-          aria-label={gt("Label for {name}", { name })}
+          placeholder={gt`Label`}
+          aria-label={gt`Label for ${{ name }}`}
           onCommit={(label) => onChange({ label })}
         />
         <FlushedDraftInput
@@ -139,8 +137,8 @@ function ChatHighlightRuleFields(props: {
           className="min-w-40 flex-1"
           value={rule.pattern}
           maxLength={MAX_CHAT_HIGHLIGHT_PATTERN_LENGTH}
-          placeholder={rule.regex ? gt("Regular expression") : gt("Phrase")}
-          aria-label={gt("Pattern for {name}", { name })}
+          placeholder={rule.regex ? gt`Regular expression` : gt`Phrase`}
+          aria-label={gt`Pattern for ${{ name }}`}
           aria-invalid={problem !== null || undefined}
           aria-describedby={problem ? problemId : undefined}
           spellCheck={false}
@@ -151,7 +149,7 @@ function ChatHighlightRuleFields(props: {
             size="sm"
             checked={rule.regex}
             onCheckedChange={(checked) => onChange({ regex: Boolean(checked) })}
-            aria-label={gt("Regex for {name}", { name })}
+            aria-label={gt`Regex for ${{ name }}`}
           />
           <T>Regex</T>
         </label>
@@ -163,7 +161,7 @@ function ChatHighlightRuleFields(props: {
         <Button
           variant="ghost-muted"
           size="icon-sm"
-          aria-label={gt("Remove {name}", { name })}
+          aria-label={gt`Remove ${{ name }}`}
           onClick={props.onRemove}
         >
           <XIcon />
@@ -241,7 +239,7 @@ function HighlightColorPicker(props: {
             size="icon-sm"
             variant="outline"
             style={{ backgroundColor: draft ?? props.value }}
-            aria-label={gt("Color for {name}", { name: props.name })}
+            aria-label={gt`Color for ${{ name: props.name }}`}
           />
         }
       />
@@ -268,14 +266,14 @@ function HighlightColorPanel(props: { value: string; onChange: (color: string) =
   return (
     <div className="w-56 bg-popover">
       <ColorSaturationValuePlane
-        label={gt("Highlight color")}
+        label={gt`Highlight color`}
         value={hsv}
         onChange={change}
         variant="edge"
       />
       <div className="grid gap-3 p-3">
         <ColorHueSlider
-          label={gt("Highlight color hue")}
+          label={gt`Highlight color hue`}
           value={hsv.h}
           onChange={(h) => change({ ...hsv, h })}
         />
@@ -298,7 +296,7 @@ function HighlightColorPanel(props: { value: string; onChange: (color: string) =
           font="mono"
           value={hexDraft ?? props.value}
           spellCheck={false}
-          aria-label={gt("Highlight color hex value")}
+          aria-label={gt`Highlight color hex value`}
           onChange={(event) => {
             const next = event.currentTarget.value;
             setHexDraft(next);

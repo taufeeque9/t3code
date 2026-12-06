@@ -17,6 +17,8 @@ The three-dot diff isolates fork changes since the shared ancestor. A direct
 Each entry records why the fork carries it and what a future merge should do
 when upstream moves into the same area. See the conflict rule in `AGENTS.md`.
 Client additions below are web/desktop only unless mobile is explicitly listed.
+Fork UI strings use upstream's GT v12 tagged templates (`` gt`…` ``, `` msg`…` ``);
+after a catalog re-key, regenerate and port the fork's translations by English text.
 
 ## Keep: no upstream equivalent
 
@@ -297,11 +299,16 @@ continue" notification (#27747) but still treats the last assistant message of a
 turn as its answer and folds everything before it under "Worked for ...", which
 hides the final response. The fork leaves such turns unfolded:
 
-- `MessagesTimeline.logic.ts` (web) and `threadActivity.ts` (mobile): a run with
-  a notice or notification whose text starts with "Stop hook" does not fold
-  (Claude's notification, Codex's `Stop hook feedback` system notice). Web checks
-  before the notification starts a new response. Web also keeps the older
-  `Self-check` reply-text match for turns recorded before either existed.
+- `MessagesTimeline.logic.ts` (web) and `packages/client-runtime/src/work-log/threadFeed.ts`
+  (mobile): a run with a notice or notification whose text starts with "Stop hook"
+  does not fold (Claude's notification, Codex's `Stop hook feedback` system
+  notice). Web checks before the notification starts a new response. Web also
+  keeps the older `Self-check` reply-text match for turns recorded before either
+  existed.
+
+Upstream's #47146 keeps "real" replies visible inside a fold
+(`turnFoldReplies.ts`), but both fork fold tests still fail on its code alone
+(checked 2026-12-06), so the checks stay on top of it.
 
 Do not rely on the reply text alone: Claude does not always open its follow-up
 with "Self-check", and turns that didn't were folded.
@@ -484,7 +491,9 @@ migrations from ID 50 onward run one ID later here (`OrchestrationV2` is 56).
 Preserve every released ID/name pair in `Migrations.ts`; renumbering would make
 a later schema change look already applied. `FIRST_V2_MIGRATION_ID` is 56 for the same reason, and
 `Migrations.test.ts` names IDs one higher than upstream's copy, and its file
-registration check compares names only. Upstream's migrations through 120 land at fork IDs through 121.
+registration check compares names only. Upstream's migrations through 133 land at fork IDs through 134.
+Upstream deleted most per-migration tests (#49319); the fork's ID-shifted copies
+went with them.
 Append incoming upstream migrations
 at the next free fork ID and adjust tests that name migration IDs, including
 the dev-database migration test.
@@ -526,11 +535,11 @@ submodule. Project grouping still uses the canonical identity.
   `.gitmodules` and keeps paths whose own checkout lies below the project's.
   Test stubs of the resolver use `Layer.mock` so the extra method needs no stub.
 - `PullRequestService.ts`: `repositoryCheckouts` expands each project into its
-  checkouts before `resolveRemoteHosts`. Each `SupportedProject.project` is the
+  checkouts in upstream's `readWorkspaceProjects`, after the tracked-folder
+  expansion for multi-repository projects (#44399), so tracked folders get the
+  fork identity too, and before `resolveRemoteHosts`. Each `SupportedProject.project` is the
   project shell with that checkout's `workspaceRoot` and identity, so every
   provider call and `detail.workspaceRoot` already run in the submodule.
-  It runs after upstream's tracked-folder expansion for multi-repository
-  projects (#44399), so tracked folders get the fork identity too.
   `requireProject` picks the project's entry for the requested repository
   rather than `supported[0]`, and its host fallback prefers the requested
   project, so a fork project's canonical pull requests stay on it.
@@ -804,7 +813,9 @@ minutes"), so timer-driven runs wait for a full wake.
   from `ioreg`'s IOPMrootDomain "System Capabilities" graphics bit on macOS and
   always true elsewhere. Provided to `ScheduledTaskService.layer` in
   `orchestration-v2/runtimeLayer.ts`.
-- `runDueTasks` in `ScheduledTaskService.ts`: no `isMissedFixedTimeRun` branch,
+- `runDueTasks` in `ScheduledTaskService.ts`: upstream's missed-slot branch
+  (#48502) runs a later slot the server is back in time for and otherwise skips;
+  the fork runs the missed slot itself in that case (`currentFixedTimeSlot(...) ?? dueAt`),
   and returns early while `IsFullyAwake` is false. Workflows keep upstream's
   skip. The missed-slot test in `ScheduledTaskService.schedule.test.ts` covers
   both cases.

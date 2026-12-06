@@ -1,6 +1,7 @@
 import { T, useGT, useMessages } from "gt-react";
 import { Minimize2Icon } from "lucide-react";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { formatContextWindowTokens } from "~/lib/contextWindow";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -27,6 +28,7 @@ export function ContextWindowMeter(props: {
   compactDisabled: boolean;
 }) {
   const gt = useGT();
+  const formattingLocale = useFormattingLocale();
   const resolve = useMessages();
   const { usage, onCompact, compactDisabled } = props;
   const maxTokens = usage.maxTokens ?? null;
@@ -52,10 +54,8 @@ export function ContextWindowMeter(props: {
             className="size-7"
             aria-label={
               maxTokens !== null && usedPercentage
-                ? gt("Context window {percent} used", { percent: usedPercentage })
-                : gt("Context window {tokens} tokens used", {
-                    tokens: formatContextWindowTokens(usage.usedTokens),
-                  })
+                ? gt`Context window ${{ percent: usedPercentage }} used`
+                : gt`Context window ${{ tokens: formatContextWindowTokens(usage.usedTokens, formattingLocale) }} tokens used`
             }
           >
             <span className="relative flex size-5 items-center justify-center">
@@ -109,12 +109,12 @@ export function ContextWindowMeter(props: {
                   <span>{usedPercentage}</span>
                   <span className="mx-1">·</span>
                   <span>
-                    {formatContextWindowTokens(usage.usedTokens)}/
-                    {formatContextWindowTokens(maxTokens)}
+                    {formatContextWindowTokens(usage.usedTokens, formattingLocale)}/
+                    {formatContextWindowTokens(maxTokens, formattingLocale)}
                   </span>
                 </>
               ) : (
-                formatContextWindowTokens(usage.usedTokens)
+                formatContextWindowTokens(usage.usedTokens, formattingLocale)
               )}
             </div>
           </div>
@@ -125,7 +125,7 @@ export function ContextWindowMeter(props: {
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(normalizedPercentage)}
-              aria-label={gt("Context window usage")}
+              aria-label={gt`Context window usage`}
             >
               <div
                 className="h-full rounded-full transition-[width,background-color] duration-500 ease-out motion-reduce:transition-none"
@@ -139,7 +139,7 @@ export function ContextWindowMeter(props: {
                 <T>Total processed</T>
               </span>
               <span className="font-medium tabular-nums text-secondary-label">
-                {formatContextWindowTokens(totalProcessedTokens)}
+                {formatContextWindowTokens(totalProcessedTokens, formattingLocale)}
               </span>
             </div>
           ) : null}

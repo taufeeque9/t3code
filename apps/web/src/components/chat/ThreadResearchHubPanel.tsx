@@ -60,7 +60,7 @@ export function ThreadResearchHubPanel(props: {
   return (
     <ThreadDetailsSection
       headingId="thread-details-research-hub-heading"
-      title={gt("Research hub")}
+      title={gt`Research hub`}
       data-thread-research-hub-panel
     >
       <div className="flex max-h-[13.5rem] flex-col overflow-y-auto">
@@ -73,18 +73,14 @@ export function ThreadResearchHubPanel(props: {
               part="row"
               render={<a href={link.url} target="_blank" rel="noopener noreferrer" />}
               title={link.path}
-              aria-label={
-                link.project === "notes"
-                  ? gt("Note {name}", { name })
-                  : gt("Study {name}", { name })
-              }
+              aria-label={link.project === "notes" ? gt`Note ${{ name }}` : gt`Study ${{ name }}`}
               onClick={(event) => {
                 event.preventDefault();
                 openLink(link.url, { event }).catch((error: unknown) =>
                   toastManager.add(
                     stackedThreadToast({
                       type: "error",
-                      title: gt("Unable to open link"),
+                      title: gt`Unable to open link`,
                       description: error instanceof Error ? error.message : String(error),
                     }),
                   ),

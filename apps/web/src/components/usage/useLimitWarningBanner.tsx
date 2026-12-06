@@ -77,13 +77,9 @@ export function useLimitWarningBanner(input: {
     id: `limit-warning:${warning.key}`,
     variant: "warning",
     icon: <TriangleAlertIcon />,
-    title: gt("{account}: {percent}% of {window} used", {
-      account: warning.accountLabel,
-      percent: warning.usedPercent,
-      window: warning.windowLabel,
-    }),
+    title: gt`${{ account: warning.accountLabel }}: ${{ percent: warning.usedPercent }}% of ${{ window: warning.windowLabel }} used`,
     children: <p className="text-xs text-muted-foreground">{warning.availability}</p>,
-    dismissLabel: gt("Dismiss limit warning"),
+    dismissLabel: gt`Dismiss limit warning`,
     onDismiss: () => {
       dismissLimitWarning(warning.key);
       setDismissedKey(warning.key);

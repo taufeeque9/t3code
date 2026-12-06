@@ -125,9 +125,7 @@ export function ProviderLoginDialog(props: {
       <DialogPopup className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {target === null
-              ? gt("Sign in")
-              : gt("Sign in to {provider}", { provider: target.displayName })}
+            {target === null ? gt`Sign in` : gt`Sign in to ${{ provider: target.displayName }}`}
           </DialogTitle>
           <DialogDescription>
             <T>
@@ -139,7 +137,7 @@ export function ProviderLoginDialog(props: {
         <div className="space-y-4 px-6 py-5">
           {authorizeUrl === null ? (
             <p className="text-sm text-muted-foreground">
-              {error === null ? gt("Starting sign-in…") : gt("Sign-in could not be started.")}
+              {error === null ? gt`Starting sign-in…` : gt`Sign-in could not be started.`}
             </p>
           ) : (
             <>
@@ -168,7 +166,7 @@ export function ProviderLoginDialog(props: {
                       void submit();
                     }
                   }}
-                  placeholder={gt("Paste the code here")}
+                  placeholder={gt`Paste the code here`}
                   value={code}
                 />
               </div>
@@ -181,7 +179,7 @@ export function ProviderLoginDialog(props: {
             <T>Cancel</T>
           </Button>
           <Button disabled={busy || loginId === null} onClick={() => void submit()} size="sm">
-            {busy ? gt("Finishing…") : gt("Continue")}
+            {busy ? gt`Finishing…` : gt`Continue`}
           </Button>
         </DialogFooter>
       </DialogPopup>
