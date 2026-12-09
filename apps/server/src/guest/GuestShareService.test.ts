@@ -158,7 +158,7 @@ const layerTest = GuestShareService.layer.pipe(
 
 const threadId = ThreadId.make("thread:guest-share-service");
 
-const shareThreadFor = Effect.fn(function* (threadId: ThreadId) {
+const shareThreadFor = Effect.fn(function* (threadId: ThreadId, autoSend = false) {
   yield* Ref.set(hostname, "env.t3.test");
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   yield* orchestrator.dispatch({
@@ -176,7 +176,7 @@ const shareThreadFor = Effect.fn(function* (threadId: ThreadId) {
     creationSource: "web",
   });
   const guestShares = yield* GuestShareService.GuestShareService;
-  const { url } = yield* guestShares.create({ threadId });
+  const { url } = yield* guestShares.create({ threadId, autoSend });
   assert.isTrue(url.startsWith("https://env.t3.test/guest#"));
   const credential = url.slice(url.indexOf("#") + 1);
   return { orchestrator, guestShares, credential };
@@ -902,6 +902,23 @@ it.effect("sends a guest's files as the guest's message and keeps them the guest
     }
     assert.isFalse((yield* waitingMessages).some((next) => next.id === message!.id));
     assert.equal((yield* guestShares.attachment(session, copied.id)).attachment.id, copied.id);
+  }).pipe(Effect.scoped, Effect.provide(layerTest)),
+);
+
+it.effect("runs a trusted guest's message without waiting for the owner", () =>
+  Effect.gen(function* () {
+    const { orchestrator, guestShares, credential } = yield* shareThreadFor(threadId, true);
+    const { token: session, shareId } = yield* guestShares.redeem({ credential, name: "Sam" });
+    yield* guestShares.submit(session, { shareId, text: "Check the logs" }, []);
+    const [message] = yield* waitingMessages;
+    assert.equal(message?.status, "sent");
+    const items = (yield* orchestrator.getThreadSnapshotWindow(threadId, {
+      rowLimit: 20,
+    })).projection.visibleTurnItems.map((entry) => entry.item);
+    const sent = items.find(
+      (item) => item.type === "user_message" && item.context?.guest?.guestMessageId === message!.id,
+    );
+    assert.deepInclude(sent, { type: "user_message" });
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 

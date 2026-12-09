@@ -11,6 +11,7 @@ import {
   type GuestRedeemRequest,
   type GuestStreamEvent,
   type GuestSubmitRequest,
+  MessageId,
   type OrchestrationV2AppThread,
   type OrchestrationV2CommandOutputFrame,
   type OrchestrationV2DomainEvent,
@@ -372,6 +373,7 @@ const make = Effect.gen(function* () {
         shareId,
         host,
         expiresAt,
+        ...(input.autoSend === true ? { autoSend: true } : {}),
       })
       .pipe(Effect.mapError(() => new GuestShareCreateError({ reason: "thread_unavailable" })));
     const { thread } = yield* orchestrator
@@ -482,15 +484,34 @@ const make = Effect.gen(function* () {
       return yield* new GuestShareAccessError({ reason: "empty" });
     }
     const attachments = yield* storeUploads(thread.id, uploads);
+    const guestMessageId = GuestMessageId.make(yield* random.uuidV4());
     yield* dispatchGuestCommand({
       type: "thread.guest-message.submit",
       commandId: yield* commandId("submit"),
       threadId: thread.id,
       shareId: share.id,
-      guestMessageId: GuestMessageId.make(yield* random.uuidV4()),
+      guestMessageId,
       text: request.text,
       ...(attachments.length === 0 ? {} : { attachments }),
     }).pipe(Effect.onError(() => removeStored(attachments)));
+    if (share.autoSend === true) {
+      const sendCommandId = yield* commandId("auto-send");
+      // A failed send leaves the message waiting for the owner, as on an ordinary link.
+      yield* orchestrator
+        .dispatch({
+          type: "message.dispatch",
+          commandId: sendCommandId,
+          threadId: thread.id,
+          messageId: MessageId.make(sendCommandId),
+          guestMessageId,
+          text: "",
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          createdBy: "user",
+          creationSource: "web",
+        })
+        .pipe(Effect.catch((error) => Effect.logWarning("Guest message auto-send failed", error)));
+    }
     yield* analytics.record("feature.used", {
       feature: "guest_message.submit",
       variant: attachments.length === 0 ? "text_only" : "with_files",

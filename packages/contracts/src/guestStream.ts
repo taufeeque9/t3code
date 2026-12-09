@@ -26,6 +26,7 @@ export const GuestShareView = Schema.Struct({
   expiresAt: IsoDateTime,
   messages: Schema.Array(ThreadGuestMessage),
   model: GuestThreadModel,
+  autoSend: Schema.optional(Schema.Boolean),
 });
 export type GuestShareView = typeof GuestShareView.Type;
 

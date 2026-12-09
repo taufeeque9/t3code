@@ -832,6 +832,29 @@ Webhook deliveries are not gated: they run when they arrive, even in a DarkWake.
 **On conflict:** keep the two-line `runDueTasks` change on upstream's loop.
 Retire it if upstream catches up missed slots or gates on host wake itself.
 
+### Guest links: trusted guests
+
+Taufeeque shares a thread with a colleague to watch an agent while he is away,
+so nobody is there to approve each guest message. Upstream always holds a guest
+message for the owner; the fork lets the owner pick, per link, that messages run
+as they arrive. Access stays one thread, in the guest's browser.
+
+- Contracts: optional `autoSend` on `ThreadGuestShare`, `GuestShareCreateInput`,
+  the `thread.guest-share.open` command and `GuestShareView`.
+- `GuestShareDecider.ts` stores it when a link opens. `GuestShareService.submit`
+  sends the message right after submitting it, with the same `message.dispatch`
+  the owner's Send issues (`resolveGuestMessage`), so attribution, the guest's
+  files and the "sent" status all follow upstream's path. A failed send leaves
+  the message waiting for the owner. One test in `GuestShareService.test.ts`.
+- Web: the "Send their messages without asking me" checkbox in the share dialog
+  and the "is a trusted guest" header status (`GuestShareControls.tsx`); the
+  guest composer's "Messages go straight to the agent" (`GuestPage.tsx`).
+  Mobile creates ordinary links only. The guest join form still says the owner
+  approves each message.
+
+**On conflict:** keep the field on upstream's share types and the send after
+upstream's submit. Retire it if upstream adds trusted or auto-approved guests.
+
 ## Retired: superseded by upstream
 
 ### Cite without the multi-click wait

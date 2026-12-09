@@ -34,6 +34,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
+import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { useAssetUrls } from "~/assets/assetUrls";
 import { type ChatFileAttachment, isImageAttachment } from "../../types";
@@ -87,12 +88,13 @@ function GuestShareDialog({
     },
   });
   const [state, setState] = useState<CreateState>({ status: "idle" });
+  const [autoSend, setAutoSend] = useState(false);
 
   const create = async () => {
     setState({ status: "creating" });
     const result = await createGuestShare({
       environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId },
+      input: { threadId: threadRef.threadId, autoSend },
     });
     if (result._tag === "Success") {
       setState({ status: "created", url: result.value.url });
@@ -122,10 +124,17 @@ function GuestShareDialog({
             <T>Share with guest</T>
           </DialogTitle>
           <DialogDescription>
-            <T>
-              The guest sees the thread as you do, including command output and the agent&apos;s
-              reasoning. Each message they send waits for you.
-            </T>
+            {autoSend ? (
+              <T>
+                The guest sees the thread as you do, including command output and the agent&apos;s
+                reasoning. Their messages run as soon as they send them.
+              </T>
+            ) : (
+              <T>
+                The guest sees the thread as you do, including command output and the agent&apos;s
+                reasoning. Each message they send waits for you.
+              </T>
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -143,11 +152,21 @@ function GuestShareDialog({
               </Button>
             </div>
           ) : (
-            <p className="text-muted-foreground text-sm">
-              {activeShare !== null
-                ? gt`A new link ends the current one.`
-                : gt`The link works once and expires in 24 hours.`}
-            </p>
+            <>
+              <p className="text-muted-foreground text-sm">
+                {activeShare !== null
+                  ? gt`A new link ends the current one.`
+                  : gt`The link works once and expires in 24 hours.`}
+              </p>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={autoSend}
+                  disabled={state.status === "creating"}
+                  onCheckedChange={(checked) => setAutoSend(checked === true)}
+                />
+                <T>Send their messages without asking me</T>
+              </label>
+            </>
           )}
           {state.status === "failed" ? (
             <p role="alert" className="text-destructive text-xs">
@@ -230,7 +249,9 @@ function GuestShareStatus({ share }: { readonly share: ThreadGuestShare }) {
   return (
     <span>
       {share.guestName !== null
-        ? gt`${{ guestName: share.guestName }} is a guest`
+        ? share.autoSend === true
+          ? gt`${{ guestName: share.guestName }} is a trusted guest`
+          : gt`${{ guestName: share.guestName }} is a guest`
         : gt`Guest link active`}
     </span>
   );

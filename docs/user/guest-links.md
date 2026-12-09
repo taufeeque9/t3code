@@ -11,6 +11,8 @@ Share a single thread with a teammate in their browser—no account required. Gu
 2. Send the copied link to one person (works in one browser and expires after 24 hours).
 3. Guest messages appear at the end of the thread (**Request** in the sidebar). Choose **Send** to run as a normal turn (in the thread's current permission mode—review text and files first) or **Dismiss**.
 
+To skip step 3 for someone you trust, tick **Send their messages without asking me** when you create the link. Their messages then run as soon as they send them, and the header shows them as a trusted guest. Guests still can't answer approvals or questions, so use a permission mode that doesn't stop for them.
+
 Choose **Stop sharing** anytime to revoke immediately. Archiving the thread, generating a new link, or unlinking T3 Connect also ends the link.
 
 ## What guests can see and attach

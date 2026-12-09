@@ -123,6 +123,7 @@ export function decideGuestShareCommand(input: {
         expiresAt: command.expiresAt,
         guestName: null,
         messages: [],
+        ...(command.autoSend === true ? { autoSend: true } : {}),
       });
     }
     case "thread.guest-share.close":
