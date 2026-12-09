@@ -88,6 +88,7 @@ function GuestShareDialog({
     },
   });
   const [state, setState] = useState<CreateState>({ status: "idle" });
+  const canAutoSend = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
   const [autoSend, setAutoSend] = useState(false);
 
   const create = async () => {
@@ -161,7 +162,7 @@ function GuestShareDialog({
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={autoSend}
-                  disabled={state.status === "creating"}
+                  disabled={!canAutoSend || state.status === "creating"}
                   onCheckedChange={(checked) => setAutoSend(checked === true)}
                 />
                 <T>Send their messages without asking me</T>

@@ -51,6 +51,8 @@ import { GUEST_FAILURE } from "../orchestration-v2/GuestShareDecider.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import { buildBoundedThreadProjection } from "../orchestration-v2/threadHistoryPaging.ts";
 import { coalesceThreadLiveStream } from "../orchestration-v2/ThreadLiveEventCoalescer.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadMessageIntake from "../orchestration-v2/ThreadMessageIntake.ts";
 import { boundedSnapshotResponseFields } from "../orchestration-v2/ThreadStream.ts";
 import {
   projectThreadProjectionForWire,
@@ -237,6 +239,12 @@ const rowWithoutFileText = <Row extends { readonly item: OrchestrationV2TurnItem
 
 const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const intakeContext = yield* Effect.context<
+    | ThreadManagementService.ThreadManagementService
+    | ServerConfig.ServerConfig
+    | FileSystem.FileSystem
+    | DocumentText.DocumentText
+  >();
   const commandOutputs = yield* CommandOutputHub.CommandOutputHub;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -496,9 +504,10 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.onError(() => removeStored(attachments)));
     if (share.autoSend === true) {
       const sendCommandId = yield* commandId("auto-send");
-      // A failed send leaves the message waiting for the owner, as on an ordinary link.
-      yield* orchestrator
-        .dispatch({
+      // The owner's Send path, so the guest's files and the provider checks apply. A failed send
+      // leaves the message waiting for the owner. `server` keeps it from releasing held queues.
+      yield* ThreadMessageIntake.dispatchCommand(
+        {
           type: "message.dispatch",
           commandId: sendCommandId,
           threadId: thread.id,
@@ -508,9 +517,13 @@ const make = Effect.gen(function* () {
           attachments: [],
           dispatchMode: { type: "queue_after_active" },
           createdBy: "user",
-          creationSource: "web",
-        })
-        .pipe(Effect.catch((error) => Effect.logWarning("Guest message auto-send failed", error)));
+          creationSource: "server",
+        },
+        { managesProviders: false },
+      ).pipe(
+        Effect.provide(intakeContext),
+        Effect.catch((error) => Effect.logWarning("Guest message auto-send failed", error)),
+      );
     }
     yield* analytics.record("feature.used", {
       feature: "guest_message.submit",

@@ -50,6 +50,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ResourceCleanupService from "../orchestration-v2/ResourceCleanupService.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -140,9 +141,20 @@ const layerAnalytics = Layer.effectContext(
     );
   }),
 );
+// A trusted guest's send goes through the owner's message intake, which reaches the thread
+// through ThreadManagementService. Its project provider checks are not under test here.
+const layerThreads = Layer.unwrap(
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    return Layer.mock(ThreadManagementService.ThreadManagementService)({
+      dispatch: (command) => orchestrator.dispatch(command),
+      getThreadSnapshotWindow: orchestrator.getThreadSnapshotWindow,
+    });
+  }),
+);
 const layerTest = GuestShareService.layer.pipe(
   Layer.provideMerge(
-    CommandOutputHub.layer.pipe(
+    Layer.merge(CommandOutputHub.layer, layerThreads).pipe(
       Layer.provideMerge(layerOrchestration.pipe(Layer.provide(layerCleanup))),
     ),
   ),
@@ -909,7 +921,7 @@ it.effect("runs a trusted guest's message without waiting for the owner", () =>
   Effect.gen(function* () {
     const { orchestrator, guestShares, credential } = yield* shareThreadFor(threadId, true);
     const { token: session, shareId } = yield* guestShares.redeem({ credential, name: "Sam" });
-    yield* guestShares.submit(session, { shareId, text: "Check the logs" }, []);
+    yield* guestShares.submit(session, { shareId, text: "" }, yield* uploadsOf([png("a.png")]));
     const [message] = yield* waitingMessages;
     assert.equal(message?.status, "sent");
     const items = (yield* orchestrator.getThreadSnapshotWindow(threadId, {
@@ -918,7 +930,7 @@ it.effect("runs a trusted guest's message without waiting for the owner", () =>
     const sent = items.find(
       (item) => item.type === "user_message" && item.context?.guest?.guestMessageId === message!.id,
     );
-    assert.deepInclude(sent, { type: "user_message" });
+    assert.deepInclude(sent, { attachments: message!.attachments });
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 

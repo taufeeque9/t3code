@@ -842,10 +842,19 @@ as they arrive. Access stays one thread, in the guest's browser.
 - Contracts: optional `autoSend` on `ThreadGuestShare`, `GuestShareCreateInput`,
   the `thread.guest-share.open` command and `GuestShareView`.
 - `GuestShareDecider.ts` stores it when a link opens. `GuestShareService.submit`
-  sends the message right after submitting it, with the same `message.dispatch`
-  the owner's Send issues (`resolveGuestMessage`), so attribution, the guest's
-  files and the "sent" status all follow upstream's path. A failed send leaves
-  the message waiting for the owner. One test in `GuestShareService.test.ts`.
+  sends the message right after submitting it, through
+  `ThreadMessageIntake.dispatchCommand` with the `message.dispatch` the owner's
+  Send issues (`resolveGuestMessage`), so the guest's files, the project's
+  provider checks, attribution and the "sent" status all follow upstream's path.
+  It is `creationSource: "server"` so it does not release queues the owner held.
+  A failed send leaves the message waiting for the owner. The service now needs
+  `ThreadManagementService` (`runtimeLayer.ts`). One test in
+  `GuestShareService.test.ts`.
+- `clientRpcPermissions.ts`: creating an `autoSend` link also needs
+  `orchestration:operate`, the scope behind the owner's Send; the checkbox is
+  disabled without it.
+- Not covered: three queued guest messages no longer bound the guest's backlog,
+  since each one counts as sent once it queues.
 - Web: the "Send their messages without asking me" checkbox in the share dialog
   and the "is a trusted guest" header status (`GuestShareControls.tsx`); the
   guest composer's "Messages go straight to the agent" (`GuestPage.tsx`).
