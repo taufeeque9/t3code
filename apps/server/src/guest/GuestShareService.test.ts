@@ -924,6 +924,7 @@ it.effect("runs a trusted guest's message without waiting for the owner", () =>
     yield* guestShares.submit(session, { shareId, text: "" }, yield* uploadsOf([png("a.png")]));
     const [message] = yield* waitingMessages;
     assert.equal(message?.status, "sent");
+    assert.lengthOf(message!.attachments!, 1);
     const items = (yield* orchestrator.getThreadSnapshotWindow(threadId, {
       rowLimit: 20,
     })).projection.visibleTurnItems.map((entry) => entry.item);
