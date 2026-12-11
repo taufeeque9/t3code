@@ -2,8 +2,7 @@
  * Signs a Claude instance back in. `claude auth login` prints a URL, then blocks on stdin for the
  * code, so `start` returns the URL and `submit` feeds the code: the child outlives one request.
  */
-// @effect-diagnostics nodeBuiltinImport:off - the login child outlives the
-// request that spawned it, which Effect's scoped spawner cannot express.
+// oxlint-disable effecttsgo/node-builtin-import -- the login child outlives the request that spawned it, which Effect's scoped spawner cannot express.
 import * as NodeChildProcess from "node:child_process";
 
 import {

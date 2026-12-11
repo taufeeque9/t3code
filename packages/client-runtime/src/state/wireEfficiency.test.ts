@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Writes optional benchmark reports and JSON artifacts in Node.
+// oxlint-disable effecttsgo/node-builtin-import -- Writes optional benchmark reports and JSON artifacts in Node.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { describe, expect, it } from "@effect/vitest";
@@ -222,7 +222,7 @@ function formatClientWireReportMarkdown(result: ClientWireEfficiencyResult): str
 
 function emitClientWireReport(result: ClientWireEfficiencyResult): void {
   const markdown = formatClientWireReportMarkdown(result);
-  // @effect-diagnostics-next-line globalConsole:off - Benchmark output prints directly to test stdout.
+  // oxlint-disable-next-line effecttsgo/global-console -- Benchmark output prints directly to test stdout.
   console.log(markdown);
 
   const reportPath = process.env[CLIENT_WIRE_REPORT_PATH_ENV];
@@ -454,10 +454,12 @@ const measureDiffPatchRefetchesOnUnchangedPreview = Effect.fn(
     }),
   );
 
-  const unmounts = [registry.mount(previewAtom), ...patchAtoms.map((atom) => registry.mount(atom))];
+  const unmounts = [registry.mount(previewAtom)];
   yield* Effect.addFinalizer(() => Effect.sync(() => unmounts.forEach((unmount) => unmount())));
 
+  // Clients list patches from the loaded preview, so they mount once it settles.
   const initialPreview = yield* readAtomValue(registry, previewAtom);
+  unmounts.push(...patchAtoms.map((atom) => registry.mount(atom)));
   yield* Effect.forEach(patchAtoms, (atom) => readAtomValue(registry, atom));
   expect(patchReads).toBe(filePaths.length);
 

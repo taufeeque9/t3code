@@ -12,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 
 export {
+  createKeybindingShortcutMatcher,
   duplicateSymbolLetterKey,
   EVENT_CODE_SHORTCUT_KEYS,
   isMacPlatform,
@@ -19,6 +20,7 @@ export {
   matchesKeybindingShortcutModifiers,
   normalizeEventKey,
   resolveEventKeys,
+  shiftedBracketKey,
   shortcutKeyFromEvent,
   type ShortcutEventLike,
   type ShortcutModifierStateLike,

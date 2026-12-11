@@ -37,7 +37,7 @@ jobs:
           vp test run scripts/build-desktop-artifact.test.ts
           vp test run scripts/custom/update-installed-app.test.ts
           vp test run apps/server/src/provider/Drivers/ClaudeSessionHistory.test.ts apps/server/src/orchestration-v2/ProviderSessionTransitionPolicy.test.ts
-          vp test run apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts -t 'preserves complete native Claude history'
+          vp test run apps/server/src/orchestration-v2/story/specs/claude-account-switch.story.ts apps/server/src/orchestration-v2/story/specs/stop-hook-delegated-result.story.ts
 
       - name: Validate local updater
         run: |

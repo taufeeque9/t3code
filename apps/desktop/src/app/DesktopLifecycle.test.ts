@@ -109,6 +109,8 @@ function layerDesktopWindow(
     dispatchSnapShotEvent: () => Effect.void,
     openWindow: () => Effect.die("unexpected window open"),
     zoomMain: () => Effect.void,
+    allowThreadPopout: () => Effect.void,
+    revealThreadPopout: () => Effect.void,
     runMainContentsCommand: () => Effect.void,
     syncAppearance: Effect.void,
   });

@@ -1,5 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the suite writes a stub CLI to
-// disk so the service can spawn a real child process.
+// oxlint-disable effecttsgo/node-builtin-import -- the suite writes a stub CLI to disk so the service can spawn a real child process.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

@@ -54,7 +54,8 @@ it.effect("publishes repository completion while favicon enrichment is still pen
   Effect.gen(function* () {
     const releaseFavicon = yield* Deferred.make<void>();
     const layerMetadata = Layer.merge(
-      Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
+      Layer.succeed(RepositoryIdentityResolver.RepositoryIdentityResolver, {
+        resolveSubmodules: () => Effect.succeed([]),
         resolve: (workspaceRoot) => Effect.succeed(identity(workspaceRoot)),
       }),
       Layer.succeed(ProjectFaviconResolver.ProjectFaviconResolver, {
@@ -85,7 +86,8 @@ it.effect("deduplicates requests, bounds pending work, and reloads invalidated r
     const repositoryCalls = yield* Ref.make<ReadonlyArray<string>>([]);
     const version = yield* Ref.make(1);
     const layerMetadata = Layer.merge(
-      Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
+      Layer.succeed(RepositoryIdentityResolver.RepositoryIdentityResolver, {
+        resolveSubmodules: () => Effect.succeed([]),
         resolve: (workspaceRoot) =>
           Effect.gen(function* () {
             yield* Ref.update(repositoryCalls, (calls) => [...calls, workspaceRoot]);

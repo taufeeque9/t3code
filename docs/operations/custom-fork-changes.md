@@ -48,6 +48,9 @@ The reason the fork exists: an independently branded, self-installing build.
 - `.gitignore` ignores those generated `scripts/lib/*.d.ts`
 - `.github/workflows/custom-ci.yml`, `.github/workflows/custom-upstream-sync.yml`
 - `.github/workflows/ci.yml` restricts upstream's CI to `main` so fork branches do not run it
+- `oxlint-plugin-t3code/fork-mock-soup-allowlist.json`, spread into `vite.config.ts`'s
+  `no-mock-soup-in-tests` exclusions beside upstream's legacy list: fork tests that
+  used mocks before upstream banned them (#53201). Shrink it as those tests are rewritten.
 - `AGENTS.md` adds the fork's deployment and conflict-resolution rules
 
 **On conflict:** keep the fork's values. Take upstream's structural changes to
@@ -133,7 +136,10 @@ session. Each account remains a separate provider instance with its own
 
 Upstream refuses `thread.model-selection.set` across instances while a run is
 active (#22755), so a switch made mid-run reaches the server only through the
-queued message's own selection; the fork's integration test sends it that way.
+queued message's own selection; the fork's story test
+(`story/specs/claude-account-switch.story.ts`, which also covers a missing source
+transcript) sends it that way. The detach of background work below has no test:
+upstream's story stub adapter reports no background work.
 
 A user's message that switches accounts (a `restart_and_resume` to another
 instance) ends the replaced session's background work instead of refusing the send
@@ -147,7 +153,7 @@ detach runs, so the detach effect carries the rows bound at dispatch
 and provider messages, hand-offs to another provider, and fresh runs keep
 upstream's behavior. Upstream's busy-session check (#45373) lets a portable
 hand-off proceed but still refuses `restart_and_resume`; the fork's detach runs
-before it, and upstream's test row expecting that refusal is dropped. Drop this
+before it. Drop this
 once upstream lets an instance switch end background work.
 
 `docs/user/providers-claude.md` describes the switch.
@@ -371,7 +377,8 @@ remains a boundary for results pending at upgrade.
 the typed boundaries and native response IDs at projection, and keep selection
 and formatting shared between local and linked results. Check upstream changes
 to provider Stop events, Codex final-answer deduplication, and linked wait
-metadata against the regression fixtures.
+metadata against the regression fixtures. `story/specs/stop-hook-delegated-result.story.ts` covers
+the wake's report cut.
 
 ### Chat: fork from a user message
 
@@ -496,7 +503,8 @@ migrations from ID 50 onward run one ID later here (`OrchestrationV2` is 56).
 Preserve every released ID/name pair in `Migrations.ts`; renumbering would make
 a later schema change look already applied. `FIRST_V2_MIGRATION_ID` is 56 for the same reason, and
 `Migrations.test.ts` names IDs one higher than upstream's copy, and its file
-registration check compares names only. Upstream's migrations through 133 land at fork IDs through 134.
+registration check compares names only. Upstream's migrations through 135 land at fork IDs through 136,
+and upstream's per-migration tests (`Migrations/133_*.test.ts`, `134_*.test.ts`) run one ID later.
 Upstream deleted most per-migration tests (#49319); the fork's ID-shifted copies
 went with them.
 Append incoming upstream migrations
@@ -538,7 +546,8 @@ submodule. Project grouping still uses the canonical identity.
   an identity on its `origin` remote, keeping the origin's key, which upstream
   resolves through SSH host aliases; `resolveSubmodules` reads the top-level
   `.gitmodules` and keeps paths whose own checkout lies below the project's.
-  Test stubs of the resolver use `Layer.mock` so the extra method needs no stub.
+  Test stubs of the resolver (`Layer.succeed`, since upstream bans `Layer.mock`
+  in tests) stub `resolveSubmodules` with an empty list.
 - `PullRequestService.ts`: `repositoryCheckouts` expands each project into its
   checkouts in upstream's `readWorkspaceProjects`, after the tracked-folder
   expansion for multi-repository projects (#44399), so tracked folders get the
@@ -576,10 +585,20 @@ submodules itself, take its listing and keep only what it lacks.
 
 ### Desktop: secondary windows
 
-Upstream's desktop app has one window. The fork opens more, so two threads can
-be watched side by side: File → New Window (`CmdOrCtrl+Alt+Shift+N`, since
-`mod+shift+n` is `chat.newLocal`) duplicates the focused window's route, and the
-thread context menu's "Open in new window" opens that thread.
+Upstream's desktop app has one app window, plus Labs thread pop-outs (#49694,
+off by default) that the main page draws into. The fork opens full secondary app
+windows: File → New Window (`CmdOrCtrl+Alt+Shift+N`, since `mod+shift+n` is
+`chat.newLocal`) duplicates the focused window's route, and the thread menus'
+"Open in new window" opens that thread. The sidebar menu, where upstream offers
+"Pop out into window", shows it only while Labs pop-outs are off
+(`canOpenInNewWindow && !canPopout` in `threadActionMenu.logic.ts`); the chat
+header menu and command palette have no pop-out entry and always show it. Only the
+main window draws pop-outs (`threadPopoutsSupported` in `threadPopoutStore.ts`),
+since the desktop app keys pop-outs by a per-page counter that two pages would
+reuse. A secondary window's reload still must not close main's pop-outs, so each
+app window closes only its own (`ownThreadPopouts` in `DesktopWindow.ts`).
+`showContextMenu` anchors to the IPC sender's window unless a pop-out is focused,
+whose menus the main page sends.
 
 - `DesktopWindow.ts`: `openWindow` calls `createWindow` with a route. A
   secondary window cascades from the focused one, loads `#<route>`, skips
@@ -614,8 +633,9 @@ thread context menu's "Open in new window" opens that thread.
   `scripts/verify-preload-bundle.mjs` stubs `process.argv` for the preload.
 
 **On conflict:** keep the `isSecondary` branches in `createWindow` and the
-preload split. If upstream adds multi-window support, take it and keep only
-what it lacks (duplicating the focused route, per-window bridge limits).
+preload split. Retire "Open in new window" if upstream's pop-outs leave Labs and
+are on by default. If upstream adds full multi-window support, take it and keep
+only what it lacks (duplicating the focused route, per-window bridge limits).
 
 ### Telemetry is opt-in
 
@@ -681,7 +701,8 @@ per-device rule list, each rule with its own color.
   quotes and block boundaries break it (alerts and insights are highlighted).
   Skill and model-mention tokens are never wrapped, since chips are parsed from
   the rendered text; the plugin finds them with the chip parsers' own matchers
-  (`matchInlineSkillTokens`, added to `packages/shared/src/inlineSkills.ts`, and
+  (`matchInlineSkillTokens`, added to `packages/shared/src/inlineSkills.ts` over
+  upstream's `SKILL_MENTION_PATTERN`, and
   `collectComposerModelMentions`). Inline elements are the sanitizer's allowed
   tags (`CHAT_MARKDOWN_ALLOWED_TAGS`, exported from `markdownHast.ts`) minus
   block and skipped ones. Marks and regex searches are capped per block, and
