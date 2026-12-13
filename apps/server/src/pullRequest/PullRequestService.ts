@@ -2257,6 +2257,7 @@ export const make = Effect.gen(function* () {
     ...(changeRequest.autoMergeMethod === undefined
       ? {}
       : { autoMergeMethod: changeRequest.autoMergeMethod }),
+    ...(changeRequest.mergeQueue === undefined ? {} : { mergeQueue: changeRequest.mergeQueue }),
   });
 
   const summaryUncached: PullRequestService["Service"]["summary"] = (input) =>
@@ -2389,6 +2390,9 @@ export const make = Effect.gen(function* () {
             ...(changeRequest.autoMergeMethod === undefined
               ? {}
               : { autoMergeMethod: changeRequest.autoMergeMethod }),
+            ...(changeRequest.mergeQueue === undefined
+              ? {}
+              : { mergeQueue: changeRequest.mergeQueue }),
             ...(changeRequest.maintainerCanModify === undefined
               ? {}
               : { maintainerCanModify: changeRequest.maintainerCanModify }),
@@ -2398,6 +2402,9 @@ export const make = Effect.gen(function* () {
             ...(changeRequest.mergeQueueRemoval === undefined
               ? {}
               : { mergeQueueRemoval: changeRequest.mergeQueueRemoval }),
+            ...(changeRequest.reviewDecision === undefined
+              ? {}
+              : { reviewDecision: changeRequest.reviewDecision }),
             ...(changeRequest.visibility === undefined
               ? {}
               : { visibility: changeRequest.visibility }),

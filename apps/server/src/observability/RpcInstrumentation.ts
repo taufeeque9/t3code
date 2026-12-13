@@ -181,6 +181,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.pullRequestsAssigneeCandidates]: "pull-requests",
   [WS_METHODS.pullRequestsSetAssignees]: "pull-requests",
   [WS_METHODS.issuesList]: "issues",
+  [WS_METHODS.issuesSummaries]: "issues",
   [WS_METHODS.issuesDetail]: "issues",
   [WS_METHODS.issuesComments]: "issues",
   [WS_METHODS.issuesTemplates]: "issues",

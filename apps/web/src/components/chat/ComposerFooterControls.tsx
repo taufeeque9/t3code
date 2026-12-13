@@ -203,8 +203,6 @@ export function ComposerPermissionsSection(props: {
 
 export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(props: {
   children?: React.ReactNode;
-  speechAction?: React.ReactNode;
-  speechNotice?: React.ReactNode;
   compact: boolean;
   canOperateThread: boolean;
   contextWindow: ContextWindowSnapshot | null;
@@ -225,6 +223,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   followUpBehavior: "queue" | "steer";
   canSteer: boolean;
   alternateShortcutLabel: string | null;
+  stopShortcutLabel?: string | null;
   voiceInputActive?: boolean;
   isSendBusy: boolean;
   isSendHeld?: boolean;
@@ -255,8 +254,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         <ContextWindowMeterPlaceholder />
       ) : null}
       <ComposerPrimaryActions
-        speechAction={props.speechAction}
-        speechNotice={props.speechNotice}
         compact={props.compact}
         canOperateThread={props.canOperateThread}
         pendingAction={props.pendingAction}
@@ -266,6 +263,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         followUpBehavior={props.followUpBehavior}
         canSteer={props.canSteer}
         alternateShortcutLabel={props.alternateShortcutLabel}
+        stopShortcutLabel={props.stopShortcutLabel ?? null}
         voiceInputActive={props.voiceInputActive ?? false}
         isSendBusy={props.isSendBusy}
         isSendHeld={props.isSendHeld ?? false}

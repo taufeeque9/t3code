@@ -1,4 +1,8 @@
-import { ClientSettingsPatch, ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
+import {
+  ClientSettingsPatchSchema,
+  ClientSettingsSchema,
+  type ClientSettings,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -51,7 +55,7 @@ export const getClientSettings = DesktopIpc.makeIpcMethod({
 
 export const patchClientSettings = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PATCH_CLIENT_SETTINGS_CHANNEL,
-  payload: ClientSettingsPatch,
+  payload: ClientSettingsPatchSchema,
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.clientSettings.patch")(function* (patch, event) {
     const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;

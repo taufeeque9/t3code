@@ -148,7 +148,7 @@ const layerThreads = Layer.unwrap(
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     return Layer.mock(ThreadManagementService.ThreadManagementService)({
       dispatch: (command) => orchestrator.dispatch(command),
-      getThreadSnapshotWindow: orchestrator.getThreadSnapshotWindow,
+      getThreadRecords: orchestrator.getThreadRecords,
     });
   }),
 );
@@ -801,10 +801,10 @@ it.effect("refuses too many files, too many bytes, and images that are not what 
       attachmentsDir,
       attachment: message!.attachments![2]!,
     });
-    assert.equal(
-      yield* (yield* FileSystem.FileSystem).readFileString(`${document}.txt`),
-      "Available",
-    );
+    assert.isNotNull(document);
+    const extracted = yield* DocumentText.resolveExtractedTextPath(document);
+    assert.isDefined(extracted);
+    assert.equal(yield* (yield* FileSystem.FileSystem).readFileString(extracted), "Available");
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 

@@ -488,9 +488,9 @@ prefix (`tf-c/<hex>`), still recognising upstream's `t3` and legacy shapes.
 - `docs/user/project-settings.md`: one sentence under "Worktree branch names"
 
 Mobile still sends `t3/<hex>` names, which the server recognises and renames.
-Upstream's static naming mode formats the temporary name from its prefix
-(#35718); the fork's prefix applies in every mode, and a failed settings read
-falls back to `t3/<hex>` as upstream does.
+Upstream formats the temporary name itself in static mode (from its prefix,
+#35718) and custom mode (bare hex, #54288); the fork's prefix covers the default
+generated mode, and a failed settings read falls back to `t3/<hex>` as upstream does.
 
 **On conflict:** re-apply the optional parameter. Retire it once upstream
 names temporary branches from its prefix setting.
@@ -503,7 +503,7 @@ migrations from ID 50 onward run one ID later here (`OrchestrationV2` is 56).
 Preserve every released ID/name pair in `Migrations.ts`; renumbering would make
 a later schema change look already applied. `FIRST_V2_MIGRATION_ID` is 56 for the same reason, and
 `Migrations.test.ts` names IDs one higher than upstream's copy, and its file
-registration check compares names only. Upstream's migrations through 135 land at fork IDs through 136,
+registration check compares names only. Upstream's migrations through 136 land at fork IDs through 137,
 and upstream's per-migration tests (`Migrations/133_*.test.ts`, `134_*.test.ts`) run one ID later.
 Upstream deleted most per-migration tests (#49319); the fork's ID-shifted copies
 went with them.
@@ -519,7 +519,10 @@ the fixture, redo that: shift its IDs from 50 up by one and add the row and tabl
 which the fork's ledger does not use. Likewise `migrate-dev-db.ts`'s
 `forgetPeerLinksPreviewHistory` only matches peer-links preview rows at 68-70,
 where the fork has `WebhookDedupe` onward. Both upstream fixture tests are
-removed; the implementations remain upstream-owned.
+removed; the implementations remain upstream-owned. Upstream's
+`checkMigrationHistory` refuses to start on a ledger whose names differ from the
+manifest, so a wrong shift stops the app instead of warning: before promoting a
+ledger change, compare the manifest with a copy of the live `statev2.sqlite`.
 
 **On conflict:** preserve the fork's ledger while taking upstream's migration
 implementations. Retiring a feature does not retire its applied migration.
@@ -736,7 +739,9 @@ outside edit (an agent changing `chatHighlightRules`) was ignored and then
 overwritten. The fork picks such edits up while the app runs and keeps them.
 
 - Saves are patches on desktop: `persistence.setClientSettings(settings, patch)`
-  (contracts `ipc.ts`) sends only `patch` through `patchClientSettings`, and a
+  (contracts `ipc.ts`) sends only `patch` through `patchClientSettings`, which
+  decodes it with `ClientSettingsPatchSchema` (derived from upstream's
+  `ClientSettingsSchema` in `settings.ts`, since upstream keeps only the type), and a
   browser still stores `settings` whole. `useSettings.ts` passes the patch it
   applied, or the keys an update changed, and skips an empty one. A whole-object
   save would revert an edit the renderer had not refreshed yet, even one main
