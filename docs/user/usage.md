@@ -58,10 +58,10 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
   - Pure API-key accounts generally do not report subscription limits.
 - **Mobile widget**: Add the **Subscription usage** widget on iOS or Android to monitor Codex and Claude quotas from your home screen.
 
-A Claude account that stops reporting limits usually has an expired credential, and its card
-offers **Sign in**. That opens the account's sign-in page in your browser; some sign-ins finish on
-their own once approved, and others hand back a code to paste. Limits re-check as soon as it
-succeeds, and each account signs in separately.
+A Claude account that stops reporting limits usually has an expired credential, and is listed
+under the limits with **Sign in**. That opens the same sign-in as **Settings → Providers**; some
+sign-ins finish on their own once you approve them in the browser, and others hand back a code to
+paste. Limits re-check as soon as it succeeds, and each account signs in separately.
 
 ## Connect a CLIProxyAPI hub
 
