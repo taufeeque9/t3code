@@ -595,7 +595,8 @@ whose menus the main page sends.
   installs it and `RemoteRequestHeaders.ts` also strips requests from the
   `secondaryWebContentsIds` main passes. Closing main leaves the listener in
   place while a secondary is open, and a recreated main replaces it.
-  `zoomMain` and `runMainContentsCommand` act on `ElectronWindow.focusedApp`.
+  `zoomMain` and `runMainContentsCommand` act on `ElectronWindow.focusedApp`, and the
+  wake-from-sleep event goes to every window, not only main.
 - `ElectronWindow.ts`: `addSecondary`, `focusedApp` and `appWindowFor` track app
   windows apart from popups, and `currentMainOrFirst` skips secondaries (as well
   as upstream's auxiliary windows) so a
@@ -659,7 +660,9 @@ Scheduled tasks that archive their run threads all ended as failed.
   own-agent settle uses (a failed turn or a new user message leaves the thread
   active). Its retry wakes on every thread event, since a delegated task that
   blocks archiving can end without a run update.
-- The deferred `thread.archive` sends `onlyIfIdle` (contracts), and the
+- The deferred archive goes through upstream's `settleThreadIfUnchanged` with
+  `action: "archive"`, so a later unsettle or new pull request watch cancels it too.
+  Its `thread.archive` sends `onlyIfIdle` (contracts), and the
   orchestrator refuses it while any run is active or queued, so it never cancels
   a held message or detaches a turn that started after the caller's.
 - `t3_thread_organize` routes an agent's archive of its own thread through

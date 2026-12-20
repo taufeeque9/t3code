@@ -32,6 +32,7 @@ export function useLimitWarningBanner(input: {
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly selectedProvider: ProviderDriverKind;
   readonly instanceId: ProviderInstanceId | null;
+  readonly requestedInstanceId: ProviderInstanceId | null | undefined;
   readonly threadModelSelection: ModelSelection | null | undefined;
   readonly projectModelSelection: ModelSelection | null | undefined;
   readonly threadStarted: boolean;
@@ -46,6 +47,7 @@ export function useLimitWarningBanner(input: {
     providers: input.providers,
     selectedProvider: input.selectedProvider,
     selectedInstanceId: input.instanceId ?? NO_PROVIDER_MODEL_SELECTION.instanceId,
+    requestedInstanceId: input.requestedInstanceId,
     threadModelSelection: input.threadModelSelection,
     projectModelSelection: input.projectModelSelection,
     threadStarted: input.threadStarted,
@@ -83,6 +85,11 @@ export function useLimitWarningBanner(input: {
         provider.installed &&
         provider.usageLimits === undefined,
     ),
+    {
+      driver: input.selectedProvider,
+      email: input.providers.find((provider) => provider.instanceId === input.instanceId)?.auth
+        .email,
+    },
   );
   if (!warning || warning.key === dismissedKey || isLimitWarningDismissed(warning.key)) {
     return null;

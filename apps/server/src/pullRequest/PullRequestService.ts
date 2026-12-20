@@ -1503,7 +1503,7 @@ const make = Effect.gen(function* () {
             (host === undefined || host === candidate.host),
         );
         if (fork !== undefined) {
-          return Effect.succeed({
+          return withCredentialScope({
             ...fork,
             repository,
             remote: sourceControlDefinitions.repositoryKeyFromRemote(

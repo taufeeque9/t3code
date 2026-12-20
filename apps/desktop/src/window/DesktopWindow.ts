@@ -1436,7 +1436,7 @@ export const make = Effect.gen(function* () {
 
   const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
   yield* powerMonitor.onSimpleEvent("resume", () => {
-    runFork(dispatchRendererEvent(SYSTEM_RESUME_CHANNEL, undefined, { reveal: false }));
+    runFork(electronWindow.sendAll(SYSTEM_RESUME_CHANNEL));
   });
 
   return DesktopWindow.of({

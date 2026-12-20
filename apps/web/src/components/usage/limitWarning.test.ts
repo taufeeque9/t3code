@@ -42,6 +42,19 @@ describe("resolveLimitWarning", () => {
     expect(result?.accountLabel).toBe("Claude a");
   });
 
+  it("warns when another instance of the same login carries the reading", () => {
+    const spent = {
+      ...account("a", "claude-a", [window("five_hour", "Session", 100)]),
+      email: "me@example.com",
+    };
+    const login = { driver: "claudeAgent", email: "Me@example.com" };
+    const warn = (accounts: UsageLimitsReport["accounts"]) =>
+      resolveLimitWarning(report(accounts), "claude-alias", "claude-fable-5", false, login);
+    expect(warn([spent])?.usedPercent).toBe(100);
+    // Two workspaces under one email: which one this instance uses is unknown.
+    expect(warn([spent, { ...spent, instanceId: ProviderInstanceId.make("claude-b") }])).toBeNull();
+  });
+
   it("stays quiet below the threshold", () => {
     expect(
       resolveLimitWarning(

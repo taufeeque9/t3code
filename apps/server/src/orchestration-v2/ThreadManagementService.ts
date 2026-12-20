@@ -1680,31 +1680,25 @@ const make = Effect.gen(function* () {
       }
       const latest = latestRun(records);
       if (latest === undefined) return true;
-      return yield* Effect.gen(function* () {
-        if (input.action === "archive") {
-          yield* dispatch({
-            type: "thread.archive",
-            commandId: CommandId.make(`server:archive-after-run:${input.runId}:${sequence}`),
-            threadId: input.threadId,
-            onlyIfIdle: true,
-          });
-        } else {
-          yield* orchestrator.settleThreadIfUnchanged({
-            commandId: CommandId.make(`server:settle-after-run:${input.runId}:${sequence}`),
-            threadId: input.threadId,
-            expectedLatestRunId: latest.id,
-            requestedAt,
-            requestedSequence,
-          });
-        }
-        return true;
-      }).pipe(
-        // A notification can start between the projection read and the guarded dispatch.
-        Effect.catchTags({
-          OrchestratorDispatchError: () => Effect.succeed(false),
-          OrchestratorCommandPreviouslyRejectedError: () => Effect.succeed(false),
-        }),
-      );
+      return yield* orchestrator
+        .settleThreadIfUnchanged({
+          action: input.action,
+          commandId: CommandId.make(
+            `server:${input.action ?? "settle"}-after-run:${input.runId}:${sequence}`,
+          ),
+          threadId: input.threadId,
+          expectedLatestRunId: latest.id,
+          requestedAt,
+          requestedSequence,
+        })
+        .pipe(
+          Effect.as(true),
+          // A notification can start between the projection read and the guarded dispatch.
+          Effect.catchTags({
+            OrchestratorDispatchError: () => Effect.succeed(false),
+            OrchestratorCommandPreviouslyRejectedError: () => Effect.succeed(false),
+          }),
+        );
     });
     yield* Stream.fromEffect(trySettle).pipe(
       Stream.concat(

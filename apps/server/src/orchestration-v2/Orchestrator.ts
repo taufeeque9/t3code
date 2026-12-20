@@ -549,6 +549,7 @@ export interface OrchestratorV2Shape {
   }) => Effect.Effect<void, OrchestratorV2Error>;
   /** Recheck explicit unsettle and new PR watches under the thread lock before settling. */
   readonly settleThreadIfUnchanged: (input: {
+    readonly action?: "settle" | "archive" | undefined;
     readonly commandId: CommandId;
     readonly threadId: ThreadId;
     readonly expectedLatestRunId: RunId;
@@ -20693,12 +20694,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ) {
             return "superseded" as const;
           }
-          yield* dispatchWithReceiptEffect({
-            type: "thread.settle",
-            commandId: input.commandId,
-            threadId: input.threadId,
-            expectedLatestRunId: input.expectedLatestRunId,
-          });
+          yield* dispatchWithReceiptEffect(
+            input.action === "archive"
+              ? {
+                  type: "thread.archive",
+                  commandId: input.commandId,
+                  threadId: input.threadId,
+                  onlyIfIdle: true,
+                }
+              : {
+                  type: "thread.settle",
+                  commandId: input.commandId,
+                  threadId: input.threadId,
+                  expectedLatestRunId: input.expectedLatestRunId,
+                },
+          );
           return "settled" as const;
         }),
       );

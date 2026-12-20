@@ -4671,6 +4671,20 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
               yield* prompt("stop");
               yield* answer("checked", "I re-ran it to check.");
               yield* hook("stop", "stop", "completed");
+              // A replayed completion must not make the reply still streaming look superseded.
+              yield* controller.emitItem({
+                phase: "started",
+                threadId,
+                turnId,
+                item: reply("unfinished", ""),
+              });
+              yield* controller.emitNotification("item/agentMessage/delta", {
+                threadId,
+                turnId,
+                itemId: "unfinished",
+                delta: "Mobile still shifts.",
+              });
+              yield* answer("checked", "I re-ran it to check.");
               yield* hook("again", "stop");
               yield* prompt("again");
               yield* answer("repeated", "The test passes now.");
@@ -4702,7 +4716,7 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
             ? []
             : [item.nativeItemRef?.nativeId],
         ),
-        ["report", "prompt-stop", "checked", "prompt-again", "repeated"],
+        ["report", "prompt-stop", "checked", "unfinished", "prompt-again", "repeated"],
       );
       const runId = items[0]?.runId;
       assert.isString(runId);
@@ -4711,7 +4725,7 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
       assert.equal(result?.report.text, "The test passes now.");
       assert.equal(
         result?.followUp,
-        "Hook asked: Check the test.\nThe test passes now.\n\nHook asked: Check the test.\nI re-ran it to check.",
+        "Hook asked: Check the test.\nThe test passes now.\n\nHook asked: Check the test.\nMobile still shifts.",
       );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );

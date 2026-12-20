@@ -35,9 +35,21 @@ export function resolveLimitWarning(
   instanceId: string | null,
   model: string,
   hasUnreportedAccounts = false,
+  login?: { readonly driver: string; readonly email: string | undefined },
 ): LimitWarning | null {
   if (!report || instanceId === null) return null;
-  const account = report.accounts.find((candidate) => candidate.instanceId === instanceId);
+  // A report keeps one instance per login, so another instance of this login may stand in.
+  const sameLogin = login?.email
+    ? report.accounts.filter(
+        (candidate) =>
+          candidate.instanceId &&
+          candidate.driver === login.driver &&
+          candidate.email?.trim().toLowerCase() === login.email?.trim().toLowerCase(),
+      )
+    : [];
+  const account =
+    report.accounts.find((candidate) => candidate.instanceId === instanceId) ??
+    (sameLogin.length === 1 ? sameLogin[0] : undefined);
   if (!account || account.limits.unavailable) return null;
   const now = Date.parse(report.createdAt);
   const relevantWindows = account.limits.windows.filter((window) =>
