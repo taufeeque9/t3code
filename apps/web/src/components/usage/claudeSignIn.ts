@@ -11,6 +11,7 @@ export interface ClaudeSignInCandidate {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
   readonly displayName: string;
+  readonly environmentLabel: string;
   /** Why the account needs attention, in the same words the notices list uses. */
   readonly notice: string;
   /** Whether upstream's notices already print this one, so it is not said twice. */
@@ -60,6 +61,7 @@ export function collectClaudeSignIns(
         environmentId,
         instanceId: provider.instanceId,
         displayName: provider.displayName?.trim() || String(provider.driver),
+        environmentLabel: presentation.entry.target.label,
         notice,
         listedInNotices: !signedOut && provider.usageLimits !== undefined,
       });

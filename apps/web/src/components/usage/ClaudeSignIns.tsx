@@ -1,13 +1,14 @@
 import { AuthProvidersManageScope } from "@t3tools/contracts";
-import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
-import { T, useMessages } from "gt-react";
+import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
+import { ProviderAuthenticationSection } from "../settings/ProviderAuthenticationSection";
+import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { collectClaudeSignIns, type ClaudeSignInCandidate } from "./claudeSignIn";
-import { ProviderLoginDialog, type ProviderLoginTarget } from "./ProviderLoginDialog";
+
+type Presentations = Parameters<typeof collectClaudeSignIns>[0];
 
 /** One account's row. The grant belongs to the account's environment, so each row reads its own. */
 function ClaudeSignInRow({
@@ -15,7 +16,7 @@ function ClaudeSignInRow({
   onSignIn,
 }: {
   readonly candidate: ClaudeSignInCandidate;
-  readonly onSignIn: (target: ProviderLoginTarget) => void;
+  readonly onSignIn: (candidate: ClaudeSignInCandidate) => void;
 }) {
   const canManageProviders = useEnvironmentScope(candidate.environmentId, AuthProvidersManageScope);
   return (
@@ -30,13 +31,7 @@ function ClaudeSignInRow({
         variant="outline"
         className="ms-auto shrink-0"
         disabled={!canManageProviders}
-        onClick={() =>
-          onSignIn({
-            environmentId: candidate.environmentId,
-            instanceId: candidate.instanceId,
-            displayName: candidate.displayName,
-          })
-        }
+        onClick={() => onSignIn(candidate)}
       >
         <T>Sign in</T>
       </Button>
@@ -44,41 +39,65 @@ function ClaudeSignInRow({
   );
 }
 
+/** The account's sign-in from Settings, opened where its broken credential is reported. */
+function ClaudeSignInDialog({
+  target,
+  presentations,
+  onClose,
+}: {
+  readonly target: ClaudeSignInCandidate;
+  readonly presentations: Presentations;
+  readonly onClose: () => void;
+}) {
+  const gt = useGT();
+  const canManageProviders = useEnvironmentScope(target.environmentId, AuthProvidersManageScope);
+  const provider = presentations
+    .get(target.environmentId)
+    ?.serverConfig?.providers?.find((entry) => entry.instanceId === target.instanceId);
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogPopup className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{gt`Sign in to ${{ provider: target.displayName }}`}</DialogTitle>
+        </DialogHeader>
+        <DialogPanel>
+          {provider ? (
+            <ProviderAuthenticationSection
+              environmentId={target.environmentId}
+              environmentLabel={target.environmentLabel}
+              instanceId={target.instanceId}
+              provider={provider}
+              readOnly={!canManageProviders}
+            />
+          ) : null}
+        </DialogPanel>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
 /**
  * The way back in for a Claude account whose credential stopped working, next
  * to the notice that says so. Renders nothing when every account reports.
  */
-export function ClaudeSignIns({
-  presentations,
-}: {
-  readonly presentations: Parameters<typeof collectClaudeSignIns>[0];
-}) {
-  const [target, setTarget] = useState<ProviderLoginTarget | null>(null);
-  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
-    reportFailure: false,
-  });
+export function ClaudeSignIns({ presentations }: { readonly presentations: Presentations }) {
+  const [target, setTarget] = useState<ClaudeSignInCandidate | null>(null);
   const m = useMessages();
   const candidates = collectClaudeSignIns(presentations, m);
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0 && target === null) return null;
   return (
     <div className="flex flex-col gap-2">
       {candidates.map((candidate) => (
         <ClaudeSignInRow key={candidate.key} candidate={candidate} onSignIn={setTarget} />
       ))}
-      <ProviderLoginDialog
-        target={target}
-        onOpenChange={(open) => {
-          if (!open) setTarget(null);
-        }}
-        onSignedIn={() => {
-          if (!target) return;
-          // refreshModels drops the instance's cached capabilities, which still hold the old login.
-          void refreshProviders({
-            environmentId: target.environmentId,
-            input: { instanceId: target.instanceId, refreshModels: true },
-          });
-        }}
-      />
+      {target ? (
+        <ClaudeSignInDialog
+          key={target.key}
+          target={target}
+          presentations={presentations}
+          onClose={() => setTarget(null)}
+        />
+      ) : null}
     </div>
   );
 }

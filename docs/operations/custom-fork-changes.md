@@ -58,42 +58,25 @@ the build script and re-apply the identity constants on top.
 
 ### Claude account sign-in from the Limits view
 
-Repairs an expired Claude credential without a terminal. Upstream reports the
-broken account but offers no way to fix it.
+Upstream signs in to Claude from Settings → Providers (`ClaudeAuth.ts`, #49783). Its
+Limits view names a broken account but offers no way to fix it there, and drops an
+account whose probe reported nothing at all, which is exactly what an unusable
+credential looks like. The fork lists those accounts under the notices with a
+**Sign in** button that opens upstream's `ProviderAuthenticationSection` in a dialog.
 
-- `apps/server/src/limits/ProviderLoginService.ts` and its test
+- `apps/web/src/components/usage/claudeSignIn.ts` (with its test) and
+  `ClaudeSignIns.tsx`, plus one line rendering `<ClaudeSignIns />` in upstream's
+  `UsageLimitsPooled.tsx`. The accounts are collected apart from
+  `collectLimitNotices`, whose plain strings carry no provider identity.
 - `apps/server/src/provider/ClaudeProvider.ts`: `claudeAuthMetadata` labels an
   install that authenticates with an API key as "Claude API Key", which upstream
   leaves unlabelled; one test in the provider-registry test covers it
 - the instance-registry test, whose Claude fixture
   (`provider/testing/ProviderInstanceRegistryLive.fixture.mjs`) reports signed out
   when a sibling `claude-account-state` file says so
-- `packages/contracts/src/limits.ts` (sign-in contracts only) and the two
-  `server.*ProviderLogin` RPCs. Like every fork RPC they are registered in three
-  upstream tables: a scope in `RpcAuthorization.ts` (`providers:manage`, as for
-  upstream's provider-auth RPCs), a handler in `ws.ts`, and a label in
-  `RpcInstrumentation.ts`
-- `apps/web/src/components/usage/ProviderLoginDialog.tsx`,
-  `claudeSignIn.ts` and `ClaudeSignIns.tsx`, plus one line rendering
-  `<ClaudeSignIns />` in upstream's `UsageLimitsPooled.tsx`
 
-Upstream has in-app authentication for Antigravity, Codex ChatGPT, and ACP
-Registry providers, but Claude has no native auth controller. Upstream reports a broken account
-through `collectLimitNotices`, which returns plain strings with no provider
-identity, and drops an account whose probe reported nothing at all — which is
-exactly what an unusable credential looks like. The fork collects those accounts
-separately rather than widening that function, so upstream's notices and their
-tests stay untouched. The signed-out state itself is upstream's
-`claudeAuthStatus`: a CLI reporting token source `none` with no account identity
-is unauthenticated. After a sign-in the client refreshes that instance with
-`refreshModels`, which is upstream's way to drop its cached capabilities.
-
-**On conflict:** the collection is fork-owned, while the render line and the
-API-key label sit in upstream-owned files. Re-apply them as the smallest patches.
-Retire the whole thing once upstream offers an equivalent Claude sign-in flow.
-Upstream's generic `ProviderAuthFlow` helper has production callers in
-`CodexChatGptAuth.ts` and the ACP Registry's `auth.ts`. A Claude controller built
-on that infrastructure would replace `ProviderLoginService`.
+**On conflict:** re-apply the render line and the API-key label. Retire the rows
+once upstream's Limits view offers the sign-in itself.
 
 ### Claude multi-account support
 
@@ -122,22 +105,18 @@ session. Each account remains a separate provider instance with its own
   handoff. Switching back copies the updated native history back in full. Accounts
   with the same continuation key share a tree, so nothing is transferred.
 - `Orchestrator.ts` plans a queued run's switch from the active provider
-  thread's instance whenever they differ. Upstream does this only for monitor
+  thread's instance whenever they differ (upstream's `activeProviderDiffers`). Upstream does this only for monitor
   updates (`followsCurrentConversation`), so a message queued after the picker
-  moved to another account would skip the native transfer. The fork drops that
-  condition from `switchFromActiveProvider`.
-- `ClaudeAdapterV2.ts`'s query runner looks up subagent transcripts through
-  upstream's Claude history worker (`claudeHistoryWorker.ts`, the
-  `getSubagentMessages` method), for both the launch tool-use id and the
-  subagent's model, when the instance's `CLAUDE_CONFIG_DIR` differs
-  from the server's. Upstream already forks sessions that way but still reads
-  subagent transcripts in-process, which finds nothing for an account with its
-  own `homePath`. Drop this once upstream routes that lookup through the worker.
+  moved to another account would skip the native transfer. The fork uses
+  `activeProviderDiffers` where upstream uses `switchFromActiveProvider`.
+- `ClaudeDriver.ts` keys a sign-in (`credentialKey`) on the config directory.
+  Upstream passes the continuation key, which here would treat accounts sharing a
+  `projects` tree as one login: signing one in or out would stop the others' sessions.
 
 Upstream refuses `thread.model-selection.set` across instances while a run is
 active (#22755), so a switch made mid-run reaches the server only through the
 queued message's own selection; the fork's story test
-(`story/specs/claude-account-switch.story.ts`, which also covers a missing source
+(`apps/server/stories/claude-account-switch.story.ts`, which also covers a missing source
 transcript) sends it that way. The detach of background work below has no test:
 upstream's story stub adapter reports no background work.
 
@@ -189,7 +168,8 @@ The banner names other accounts with quota, ranked by their tightest applicable
 window, or says when every reported account is exhausted. Missing or failed
 reads remain unknown, and a passed reset needs fresh data before it counts as
 available. Comparisons use providers and hubs in the thread's environment.
-Reads the existing config stream without extra requests. Dismissals lapse on
+Reads the existing config stream without extra requests, and re-renders when a
+reported window resets (`useNowAfterDeadlines`) instead of every minute. Dismissals lapse on
 rollover and when usage reaches 100%.
 
 **On conflict:** retain model filtering and account availability on top of an
@@ -208,7 +188,8 @@ The picker uses the environment's existing provider snapshots, including in
 Settings and new-thread pickers. Selection and formatting live in
 `packages/shared/src/modelPickerQuota.ts` so clients agree. On mobile the
 quota text and the `quota` row prop live in upstream's
-`ThreadSettingsRows.shared.tsx`, since upstream moved the rows out of the sheet.
+`ThreadSettingsRows.shared.tsx`, and the session figure sits in the sheet's
+provider section header.
 
 **On conflict:** compare quota selection and account placement before replacing
 this with upstream's picker. Retire the helper when upstream covers both clients.
@@ -327,8 +308,9 @@ code without the fork's checks.
 ### Delegation: Stop hook results
 
 Codex correlates a blocked `stop` notification with the injected `hookPrompt`
-before opening a Stop hook round, and the flush there discards retried replies
-a later answer superseded, as upstream's turn completion does (#46778). Its redundant-final text check resets at that
+before opening a Stop hook round, and the flush there discards replies a later
+answer superseded, by the same rule as upstream's turn completion
+(`latestAgentMessageId`). Its redundant-final text check resets at that
 boundary. Completed native item IDs still suppress replays. Claude's Stop hook
 boundary is upstream's notification item, which the fork gives an optional
 `continuation` (contracts) with the hook's question, so result reads load `notification`
@@ -377,7 +359,7 @@ remains a boundary for results pending at upgrade.
 the typed boundaries and native response IDs at projection, and keep selection
 and formatting shared between local and linked results. Check upstream changes
 to provider Stop events, Codex final-answer deduplication, and linked wait
-metadata against the regression fixtures. `story/specs/stop-hook-delegated-result.story.ts` covers
+metadata against the regression fixtures. `apps/server/stories/stop-hook-delegated-result.story.ts` covers
 the wake's report cut.
 
 ### Chat: fork from a user message
@@ -393,7 +375,7 @@ the new thread's composer, to resend or edit it. It rides upstream's
   `messageActions`; `MessagesTimeline.tsx` and `timelineRowContext.ts`: the
   `userMessageForkSources` prop and an optional `prompt` on upstream's `onForkFromRun`
 - `ChatView.tsx` computes the sources from the projection's runs and passes them
-  only outside side chats, alongside upstream's `onForkFromRun`;
+  alongside upstream's `onForkFromRun`;
   `useTimelineRewind.ts` sets the forked thread's draft before navigating
 
 A thread's first message has no run before it, so it gets no button. A message
@@ -503,8 +485,10 @@ migrations from ID 50 onward run one ID later here (`OrchestrationV2` is 56).
 Preserve every released ID/name pair in `Migrations.ts`; renumbering would make
 a later schema change look already applied. `FIRST_V2_MIGRATION_ID` is 56 for the same reason, and
 `Migrations.test.ts` names IDs one higher than upstream's copy, and its file
-registration check compares names only. Upstream's migrations through 136 land at fork IDs through 137,
-and upstream's per-migration tests (`Migrations/133_*.test.ts`, `134_*.test.ts`) run one ID later.
+registration check compares names only. Upstream's migrations through 171 land at fork IDs through 172,
+and upstream's per-migration tests run one ID later. `Migrations.ts` also names IDs outside its
+table, each shifted by one: `LONG_MIGRATION_IDS`, `LATEST_DEADLINE_BREAKING_MIGRATION_ID`, and the
+prefetch check in `runMigrations`. Comments keep upstream's numbers, which match the file names.
 Upstream deleted most per-migration tests (#49319); the fork's ID-shifted copies
 went with them.
 Append incoming upstream migrations
@@ -549,8 +533,8 @@ submodule. Project grouping still uses the canonical identity.
   an identity on its `origin` remote, keeping the origin's key, which upstream
   resolves through SSH host aliases; `resolveSubmodules` reads the top-level
   `.gitmodules` and keeps paths whose own checkout lies below the project's.
-  Test stubs of the resolver (`Layer.succeed`, since upstream bans `Layer.mock`
-  in tests) stub `resolveSubmodules` with an empty list.
+  `resolveSubmodules` is optional so upstream's test stubs of the resolver need no
+  edit; `PullRequestServiceHarness.ts` takes one for the fork's tests.
 - `PullRequestService.ts`: `repositoryCheckouts` expands each project into its
   checkouts in upstream's `readWorkspaceProjects`, after the tracked-folder
   expansion for multi-repository projects (#44399), so tracked folders get the
@@ -576,8 +560,9 @@ submodule. Project grouping still uses the canonical identity.
   `keepsThreadBranch` to upstream's `prepareDraftCheckout`
   (`usePullRequestActions.ts`), so a local checkout leaves the thread's branch
   alone. Checkout waits for the detail, since only it carries the checkout root.
-  `pullRequestProjectAssignment.logic.ts` and
-  mobile `pullRequestEnvironmentFallback.ts` match projects by the fork key.
+  `pullRequestRepositoryKey` in `packages/client-runtime/src/pullRequestListMerge.ts`
+  (web and mobile lists) and mobile `pullRequestEnvironmentFallback.ts` match projects
+  by the fork key.
   Mobile `usePullRequestThreads.ts` refuses to start work on a pull request
   whose detail has `submodule` set, because its outbox checks out in the
   project root.
@@ -713,13 +698,14 @@ per-device rule list, each rule with its own color.
   renders under the Settings modal, so a catastrophic pattern could otherwise
   lock the app.
   `chatHighlighter` returns one transform per rule configuration, keyed by the
-  settings array and then by its enabled rules, and ChatMarkdown's `wordsOptions`
+  settings array and then by its enabled rules, and ChatMarkdown's `parseOptions`
   keys its options by that transform, so each configuration has one shared
   renderer and parse cache, and streaming keeps block splitting.
 - `ChatMarkdown.tsx` takes `highlightRules`, and skips it in a thread hidden under
   a modal route (`HiddenThreadContext`); `TimelineAssistantRows.tsx` sets it for
   assistant and sent messages only. `index.css` styles `mark.chat-highlight`.
-  `markdown-clipboard.ts` unwraps highlights and merges the text they split
+  `packages/shared/src/markdownClipboard.ts` unwraps highlights (marked by
+  `CHAT_HIGHLIGHT_ATTRIBUTE` in contracts) and merges the text they split
   before serializing a copy.
 - `apps/web/src/components/settings/ChatHighlightsSettings.tsx`, the Highlights
   section in `ChatSettingsPanel` and Restore defaults (`SettingsPanels.tsx`), its
@@ -728,7 +714,7 @@ per-device rule list, each rule with its own color.
   library.
 
 **On conflict:** if upstream adds message highlighting, move the rules onto its
-mechanism and keep the per-rule colors and negation guards. A change to `wordsHast` or `wordsOptions` only needs the
+mechanism and keep the per-rule colors and negation guards. A change to `wordsHast` or `parseOptions` only needs the
 `highlight` option re-applied.
 
 ### Desktop: client settings follow edits to their file
@@ -789,16 +775,16 @@ windows).
 Full access should not stop a run for a command approval. Two provider checks
 still asked anyway.
 
-- `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts` (`canUseTool`):
+- `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` (`canUseTool`):
   in bypass mode, with no matching ask rule, allow the CLI's "can't be sure it
   read this command the way the shell will" ask. The CLI uses that wording only
   after its rm detector found no removal in the command, and it fires on syntax
   its parser cannot read, such as zsh's `${(f)…}`. Commands that do contain rm
   keep upstream's automatic refusal. One row in the shell-safety table of
-  `ClaudeAdapterV2.test.ts` covers it. Upstream's #38581 denies the same ask on
+  `ClaudeAdapter.test.ts` covers it. Upstream's #38581 denies the same ask on
   purpose; the fork's allow runs first, and upstream's test row expecting the
   denial is dropped.
-- `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`: upstream's
+- `apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts`: upstream's
   #40773 accepts Codex's dangerous-command asks in full access but still asks
   for managed-network commands and under an explicit `approvalPolicy` or
   `sandboxPolicy`. The fork drops those exceptions from upstream's condition, so
@@ -891,6 +877,18 @@ as they arrive. Access stays one thread, in the guest's browser.
 upstream's submit. Retire it if upstream adds trusted or auto-approved guests.
 
 ## Retired: superseded by upstream
+
+### Claude sign-in service
+
+Retired on 2026-12-20: upstream's `ClaudeAuth.ts` (#49783, #56004, #58511) runs the same
+`claude auth login` per instance, on desktop, remote and mobile. The fork's
+`ProviderLoginService`, its two `server.*ProviderLogin` RPCs and its dialog went; the
+Limits-view button above now opens upstream's flow.
+
+### Subagent transcripts from another account's config directory
+
+Retired on 2026-12-20: upstream's query runner reads them through its Claude history
+worker (`readSubagentMessages` in `ClaudeAdapter.ts`), as the fork's did.
 
 ### Cite without the multi-click wait
 

@@ -10,11 +10,11 @@ const decodeHistoryOptions = Schema.decodeSync(
   Schema.fromJsonString(
     Schema.Struct({
       dir: Schema.optionalKey(Schema.String),
-      agentId: Schema.optionalKey(Schema.String),
-      limit: Schema.optionalKey(Schema.Number),
       includeSystemMessages: Schema.optionalKey(Schema.Boolean),
       upToMessageId: Schema.optionalKey(Schema.String),
       title: Schema.optionalKey(Schema.String),
+      agentId: Schema.optionalKey(Schema.String),
+      limit: Schema.optionalKey(Schema.Number),
     }),
   ),
 );

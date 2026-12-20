@@ -16,6 +16,7 @@ import {
   deriveEffectiveComposerModelState,
   useComposerDraftModelState,
 } from "../../composerDraftStore";
+import { useNowAfterDeadlines } from "../../hooks/useDeadline";
 import { NO_PROVIDER_MODEL_SELECTION } from "../../providerInstances";
 import type { ComposerBannerStackItem } from "../chat/ComposerBannerStack";
 import { dismissLimitWarning, isLimitWarningDismissed, resolveLimitWarning } from "./limitWarning";
@@ -36,7 +37,6 @@ export function useLimitWarningBanner(input: {
   readonly threadStarted: boolean;
   readonly settings: UnifiedSettings;
   readonly usageLimitSources: UsageLimitSourceSnapshots;
-  readonly nowMinute: string;
 }): ComposerBannerStackItem | null {
   const gt = useGT();
   const draftModelState = useComposerDraftModelState(input.composerDraftTarget);
@@ -51,6 +51,19 @@ export function useLimitWarningBanner(input: {
     threadStarted: input.threadStarted,
     settings: input.settings,
   });
+  // A passed reset lifts the warning.
+  const now = useNowAfterDeadlines(
+    [
+      ...input.providers.map((provider) => provider.usageLimits),
+      ...input.usageLimitSources.flatMap((source) =>
+        source.accounts.map((account) => account.usageLimits),
+      ),
+    ].flatMap((limits) =>
+      (limits?.windows ?? []).flatMap((window) =>
+        window.resetsAt === undefined ? [] : [Date.parse(window.resetsAt)],
+      ),
+    ),
+  );
   const warning = resolveLimitWarning(
     input.instanceId === null
       ? null
@@ -58,7 +71,8 @@ export function useLimitWarningBanner(input: {
           input.instanceId,
           input.providers,
           input.usageLimitSources,
-          Date.parse(`${input.nowMinute}:00.000Z`),
+          now,
+          selectedModel,
         ),
     input.instanceId,
     selectedModel,

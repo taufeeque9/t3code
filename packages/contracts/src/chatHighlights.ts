@@ -108,3 +108,6 @@ export const DEFAULT_CHAT_HIGHLIGHT_RULES: ChatHighlightRules = [
     negated(String.raw`\b(?:OOM|out of memory|crash(?:ed|es)?|timed out)\b|\bblocked on\b`),
   ),
 ];
+
+/** Marks a highlight wrapper, so clipboard code can unwrap it. */
+export const CHAT_HIGHLIGHT_ATTRIBUTE = "data-chat-highlight";

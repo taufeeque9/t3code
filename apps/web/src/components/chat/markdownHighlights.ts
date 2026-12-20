@@ -1,5 +1,5 @@
 import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
-import type { ChatHighlightRule } from "@t3tools/contracts";
+import { CHAT_HIGHLIGHT_ATTRIBUTE, type ChatHighlightRule } from "@t3tools/contracts";
 import { matchInlineSkillTokens } from "@t3tools/shared/inlineSkills";
 import { CHAT_MARKDOWN_ALLOWED_TAGS } from "@t3tools/shared/markdownHast";
 import type { Root } from "hast";
@@ -22,9 +22,6 @@ export interface HighlightMatch {
   readonly end: number;
   readonly rule: number;
 }
-
-/** Marks a highlight wrapper, so clipboard code can unwrap it. */
-export const CHAT_HIGHLIGHT_ATTRIBUTE = "data-chat-highlight";
 
 /** Bounds the elements one block can gain, so a rule matching every character stays cheap. */
 export const MAX_HIGHLIGHT_MARKS_PER_BLOCK = 200;
