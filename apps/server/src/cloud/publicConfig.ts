@@ -74,7 +74,8 @@ export function resolveRelayClientTracingConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
   fallback = buildTimeRelayClientTracing,
 ) {
-  if (!isRelayTracingEnabled(env)) {
+  // Only the environment decides here; `relayTracing.ts` applies the saved tier to each send.
+  if (!isRelayTracingEnabled(env, { configuredTier: "minimal" })) {
     return null;
   }
 

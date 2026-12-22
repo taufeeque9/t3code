@@ -262,6 +262,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     ),
   );
 
+  it.effect("keeps a chosen telemetry Off in the file the official app shares", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      yield* fs.writeFileString(
+        config.settingsPath,
+        `{ "telemetryTier": "off", "telemetryTierUpdatedAt": "2026-12-22T00:00:00.000Z" }`,
+      );
+      yield* service.updateSettings({ defaultAutoPull: true });
+      assert.include(yield* fs.readFileString(config.settingsPath), '"telemetryTier": "off"');
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("migrates saved token delivery to paragraph buffering without resetting settings", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;

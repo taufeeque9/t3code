@@ -1078,7 +1078,12 @@ const make = Effect.gen(function* () {
 
   const writeSettingsAtomically = Effect.fnUntraced(
     function* (settings: ServerSettings) {
-      const stripped = stripDefaultServerSettings(settings, managed.defaults) ?? {};
+      // The official app shares this file and reads a missing tier as Minimal, so keep a chosen Off.
+      const defaults =
+        settings.telemetryTierUpdatedAt === undefined
+          ? managed.defaults
+          : { ...managed.defaults, telemetryTier: undefined };
+      const stripped = stripDefaultServerSettings(settings, defaults) ?? {};
       const sparseSettingsJson = yield* encodeServerSettingsJson(
         managed.keepStored === undefined
           ? stripped

@@ -1152,7 +1152,7 @@ export const make = Effect.gen(function* () {
     };
     window.on("minimize", sendHiddenState);
     window.on("restore", sendHiddenState);
-    if (environment.platform === "win32") {
+    if (environment.platform === "win32" && !isSecondary) {
       returnToDisplayAfterRestore(window, readPersistableState);
     }
     window.on("hide", sendHiddenState);

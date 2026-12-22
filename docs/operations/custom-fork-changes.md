@@ -638,6 +638,11 @@ devbox server never sends events until someone picks a level in Settings or sets
 
 - `packages/contracts/src/settings.ts`: `DEFAULT_TELEMETRY_TIER` is `"off"`. Server
   analytics, relay tracing and the desktop and web clients all read it.
+- `cloud/publicConfig.ts` and the desktop's `installRelayTelemetryEnabled` read only the
+  environment's opt-out, so they pass Minimal; otherwise a level picked in Settings
+  could never start relay traces. The saved level is still checked before each send.
+- `serverSettings.ts` keeps a chosen Off in `settings.json` although it equals the
+  default, since the official app shares that file and reads a missing level as Minimal.
 - Upstream's tests that assume Minimal pass a level or expect Off
   (`AnalyticsService.test.ts`, `otelEnvironment.test.ts`, `relayTracing.test.ts`,
   `serverSettings.test.ts`).
