@@ -24,6 +24,7 @@ Add a second Claude instance in **Settings → Providers** (or **Add Claude acco
 
 - An existing thread can switch to another Claude account and keep its conversation. With separate config directories, T3 Code copies the conversation's history into the new account's directory before resuming it. Background work still running on the previous account (shells, monitors, subagents) ends, and the agent is told what to restart.
 - With several accounts signed in, a new thread starts on an account whose usage is not nearly spent, favoring the weekly allowance that resets soonest; the model and its options stay the same, and an account you pick in the composer wins. Subagents and threads an agent creates follow the same rule unless the agent names an account. Turn off **Pick account by usage** in **Settings → Providers** to keep the default account, and the parent's account for subagents. This also applies to multiple Codex accounts.
+- A scheduled task whose account is signed out or out of usage runs on another account of the same provider that has the task's model. If none can run it, the task shows the failure and no thread opens. A task that continues one thread moves that thread to the new account.
 - Put API keys and endpoint overrides in **Environment variables** (not **Launch arguments**).
 - Paths in `--settings` and `--append-system-prompt-file` expand `~` to the server's home directory; other relative paths resolve from the thread's workspace.
 

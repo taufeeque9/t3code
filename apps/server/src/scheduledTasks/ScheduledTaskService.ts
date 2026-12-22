@@ -1,6 +1,7 @@
 import {
   CommandId,
   MessageId,
+  type ModelSelection,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type ProjectId,
   ScheduledTask,
@@ -93,6 +94,7 @@ import {
   decodePendingRequest,
   dedupeError,
 } from "./webhookDedupe.ts";
+import * as RunAccount from "./runAccount.ts";
 import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.ts";
 import { constantTimeEquals, verifyWebhookSignature } from "./webhookVerification.ts";
 import { withLocalTracing } from "@t3tools/shared/relayTracing";
@@ -566,6 +568,7 @@ export const layer = Layer.effect(
     const readWebhookOrigin = yield* ScheduledTaskWebhookOrigin;
     const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
     const processRunner = yield* Effect.serviceOption(ProcessRunner.ProcessRunner);
+    const runAccounts = yield* RunAccount.make;
     // Scratch, and a plain folder holding no repository, cannot hold a worktree; a plain
     // folder that holds repositories gets a task folder, as a hand-started thread does.
     // Checked at fire time too: rows saved before this fallback, or whose folder has
@@ -1272,8 +1275,10 @@ export const layer = Layer.effect(
           ["turnItems"],
           { turnItemRunId: run.id, turnItemTypes: ["error"], turnItemStatuses: ["failed"] },
         );
+        const failure = latestRootProviderFailure(run, turnItems);
+        if (failure !== null) yield* runAccounts.noteFailure(run.providerInstanceId, failure);
         const error =
-          latestRootProviderFailure(run, turnItems)?.message ??
+          failure?.message ??
           (run.status === "completed"
             ? "The turn ended without reading this prompt."
             : UNSUCCESSFUL_RUN_ERRORS[run.status]);
@@ -1565,6 +1570,7 @@ export const layer = Layer.effect(
           threadId: ThreadId,
           projectId: ProjectId,
           retries: number,
+          modelSelection: ModelSelection | undefined,
         ): ReturnType<typeof threadManagement.sendToThread> =>
           threadManagement
             .sendToThread({
@@ -1575,6 +1581,7 @@ export const layer = Layer.effect(
               scheduledTaskId: active.id,
               text: prompt,
               attachments: [],
+              ...(modelSelection === undefined ? {} : { modelSelection }),
               mode: boundMode,
               ...(threadMode === "fresh_session" ? { freshContext: true } : {}),
               createdBy: active.createdBy,
@@ -1590,7 +1597,7 @@ export const layer = Layer.effect(
                         Effect.flatMap((shell) =>
                           shell === null || shell.projectId === projectId
                             ? Effect.fail(error)
-                            : sendBound(threadId, shell.projectId, retries - 1),
+                            : sendBound(threadId, shell.projectId, retries - 1, modelSelection),
                         ),
                       ),
               }),
@@ -1600,14 +1607,17 @@ export const layer = Layer.effect(
         const dispatch =
           boundThreadId === null
             ? yield* Effect.exit(
-                resolveWorkspaceStrategy(active.projectId, active.workspaceStrategy).pipe(
-                  Effect.flatMap((workspaceStrategy) =>
+                Effect.all([
+                  resolveWorkspaceStrategy(active.projectId, active.workspaceStrategy),
+                  runAccounts.pick(active.projectId, active.modelSelection),
+                ]).pipe(
+                  Effect.flatMap(([workspaceStrategy, modelSelection]) =>
                     threadLaunch.launch({
                       commandId,
                       projectId: active.projectId,
                       title: active.title,
                       titleRenamed: true,
-                      modelSelection: active.modelSelection,
+                      modelSelection,
                       runtimeMode: active.runtimeMode,
                       interactionMode: active.interactionMode,
                       workspaceStrategy,
@@ -1629,9 +1639,12 @@ export const layer = Layer.effect(
                 ),
               )
             : yield* Effect.exit(
-                // The stored selection only seeds fresh threads. A bound run
-                // follows the thread's current provider, so it passes none.
-                sendBound(boundThreadId, active.projectId, 2).pipe(
+                // The stored selection only seeds fresh threads. A bound run follows the
+                // thread's current provider, and passes one only to move off its account.
+                runAccounts.pickForThread(active.projectId, boundThreadId).pipe(
+                  Effect.flatMap((modelSelection) =>
+                    sendBound(boundThreadId, active.projectId, 2, modelSelection),
+                  ),
                   Effect.map((sent) => ({
                     threadId: boundThreadId,
                     queued: sent.delivery === "queued",

@@ -72,14 +72,11 @@ function futureResetMs(window: ServerProviderUsageWindow, now: number): number |
   return Number.isFinite(resetMs) && resetMs > now ? resetMs : null;
 }
 
-function rankAccount(
-  candidate: AccountCandidate,
-  model: string,
-  now: number,
-): RankedAccount | null {
+/** The session and weekly windows that meter `model`; null without a usable reading. */
+function modelWindows(candidate: AccountCandidate, model: string, now: number) {
   const limits = candidate.usageLimits;
   if (!limits || limits.unavailable) return null;
-  const windows = limits.windows
+  return limits.windows
     .filter(
       (window) =>
         (window.kind === "session" || window.kind === "weekly") &&
@@ -90,7 +87,20 @@ function rankAccount(
       const passed = window.resetsAt !== undefined && resetMs === null;
       return { kind: window.kind, resetMs, usedPercent: passed ? 0 : window.usedPercent };
     });
-  if (windows.length === 0) return null;
+}
+
+/** Whether a usable reading shows a window that meters `model` fully spent. */
+export function accountOutOfLimits(candidate: AccountCandidate, model: string, now: number) {
+  return modelWindows(candidate, model, now)?.some((window) => window.usedPercent >= 100) ?? false;
+}
+
+function rankAccount(
+  candidate: AccountCandidate,
+  model: string,
+  now: number,
+): RankedAccount | null {
+  const windows = modelWindows(candidate, model, now);
+  if (windows === null || windows.length === 0) return null;
   if (windows.some((window) => window.usedPercent >= LIMIT_WARNING_PERCENT)) return null;
 
   const binding = windows

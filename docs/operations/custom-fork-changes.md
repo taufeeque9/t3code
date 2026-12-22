@@ -202,8 +202,9 @@ the best usable limits for that model, keeping the model and options. An explici
 composer pick wins, and the auto pick is never written as the sticky selection.
 `delegate_task` and `create_threads` targets without a `providerInstanceId` pick
 the same way among accounts of the target driver (the parent's when none is given),
-keeping the parent's model and options when the driver matches. Scheduled tasks and
-existing threads are unchanged. Upstream starts new threads on the default account
+keeping the parent's model and options when the driver matches. Existing threads are
+unchanged, and scheduled tasks leave their account only when it cannot run ("Scheduled
+tasks: another account when one cannot run"). Upstream starts new threads on the default account
 and child threads on the parent's account.
 
 - `packages/shared/src/providerAccountPick.ts` and its test: the ranking heuristic,
@@ -846,6 +847,28 @@ Webhook deliveries are not gated: they run when they arrive, even in a DarkWake.
 
 **On conflict:** keep the two-line `runDueTasks` change on upstream's loop.
 Retire it if upstream catches up missed slots or gates on host wake itself.
+
+### Scheduled tasks: another account when one cannot run
+
+The research hub posts its webhook again every hour while work is waiting, and each
+post opens a thread. On 2026-12-19 one signed-out account left ten failed threads.
+Before a run starts, the fork re-checks the task's account. If it is signed out or out of
+usage limits, the run goes to the same-driver account with the best usable limits;
+with none, the run fails on the task and opens no thread. This applies whatever
+`autoPickProviderAccount` says, since the pinned account cannot run at all.
+
+- `apps/server/src/scheduledTasks/runAccount.ts` and its test: the choice, and the
+  in-memory record of accounts whose last scheduled run failed for sign-in or limits.
+  A sign-in revoked early still probes as signed in, so the first run after it fails.
+- `ScheduledTaskService.ts`: calls it before both dispatch paths and reports failed
+  runs to it. A task bound to a thread moves that thread to the new account, and the
+  thread stays there.
+- `ClaudeAdapter.ts`: `providerFailureFromResult` gives a sign-in failure the code
+  `authentication_failed`; upstream's code is the generic `api_error`.
+- `packages/shared/src/providerAccountPick.ts`: `accountOutOfLimits`.
+
+**On conflict:** keep the two calls around upstream's dispatch. If upstream adds an
+account or model fallback for scheduled runs, take it and re-apply only what it lacks.
 
 ### Guest links: trusted guests
 
