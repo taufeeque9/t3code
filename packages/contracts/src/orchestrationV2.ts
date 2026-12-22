@@ -4482,6 +4482,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
   getResearchHubLinks: "orchestration.getResearchHubLinks",
+  getResearchHubFileLink: "orchestration.getResearchHubFileLink",
   stopWorkflow: "orchestration.stopWorkflow",
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
@@ -5165,6 +5166,33 @@ export class OrchestrationV2GetResearchHubLinksError extends Schema.TaggedError<
   }
 }
 
+export const OrchestrationV2GetResearchHubFileLinkInput = Schema.Struct({
+  /** Absolute path of a file or folder on the environment's host. */
+  path: TrimmedNonEmptyString.check(Schema.isMaxLength(4096)),
+});
+export type OrchestrationV2GetResearchHubFileLinkInput =
+  typeof OrchestrationV2GetResearchHubFileLinkInput.Type;
+
+/** `reason` is the hub's own account of why no page shows the file, when it gives one. */
+export const OrchestrationV2GetResearchHubFileLinkResult = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("found"), url: TrimmedNonEmptyString }),
+  Schema.Struct({ status: Schema.Literal("missing"), reason: Schema.NullOr(Schema.String) }),
+]);
+export type OrchestrationV2GetResearchHubFileLinkResult =
+  typeof OrchestrationV2GetResearchHubFileLinkResult.Type;
+
+export class OrchestrationV2GetResearchHubFileLinkError extends Schema.TaggedError<OrchestrationV2GetResearchHubFileLinkError>()(
+  "OrchestrationV2GetResearchHubFileLinkError",
+  {
+    path: Schema.String,
+    cause: Schema.Defect(),
+  },
+) {
+  override get message(): string {
+    return "The research hub did not answer.";
+  }
+}
+
 export class OrchestrationV2GetNativeChildWorkError extends Schema.TaggedError<OrchestrationV2GetNativeChildWorkError>()(
   "OrchestrationV2GetNativeChildWorkError",
   {
@@ -5388,6 +5416,10 @@ export const OrchestrationV2RpcSchemas = {
   getResearchHubLinks: {
     input: OrchestrationV2GetResearchHubLinksInput,
     output: OrchestrationV2GetResearchHubLinksResult,
+  },
+  getResearchHubFileLink: {
+    input: OrchestrationV2GetResearchHubFileLinkInput,
+    output: OrchestrationV2GetResearchHubFileLinkResult,
   },
   getTurnItem: {
     input: OrchestrationV2GetTurnItemInput,

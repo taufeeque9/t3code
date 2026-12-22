@@ -3656,6 +3656,8 @@ const layerWsRpc = (
             nativeChildWork.getNativeChildWork(input),
           [ORCHESTRATION_V2_WS_METHODS.getResearchHubLinks]: (input) =>
             researchHubLinks.getResearchHubLinks(input),
+          [ORCHESTRATION_V2_WS_METHODS.getResearchHubFileLink]: (input) =>
+            researchHubLinks.getResearchHubFileLink(input),
           [ORCHESTRATION_V2_WS_METHODS.getTurnItem]: (input) =>
             threadManagement.getTurnItem(input).pipe(
               Effect.mapError(

@@ -822,6 +822,23 @@ the client has not loaded, so it does not take scrolling to find.
 
 **On conflict:** keep the rows next to their `getNativeChildWork` neighbours.
 
+### File menus: Open in research hub
+
+Taufeeque reads Markdown and notes in the hub, so a file's right-click menu opens
+its hub page in the system browser, on the tailnet address the hub advertises,
+like the links hub agents print. The item always shows, since only the hub knows
+which files it has; a file it lacks gets a toast with the hub's reason.
+
+- `getResearchHubFileLink` in `ResearchHubLinksQuery.ts`, with rows beside
+  `getResearchHubLinks`. The environment's server asks the hub at `HUB_URL`
+  (default `http://127.0.0.1:8700`) for `/api/locate` and `/api/instance`, so a
+  remote environment's files open in that machine's hub.
+- `apps/web/src/useOpenInResearchHub.ts`, used by `ChatMarkdown.tsx` for
+  `MarkdownFileLink.tsx` and by `fileContextMenu.ts` (file browser, diffs,
+  workflows). Web and desktop only; inline image menus do not have it.
+
+**On conflict:** keep the item as one entry in upstream's menus.
+
 ### Scheduled tasks: missed slots run on wake
 
 Taufeeque's laptop sleeps on battery, so a fixed-time task often comes due while

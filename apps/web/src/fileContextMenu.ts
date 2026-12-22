@@ -25,6 +25,7 @@ import { serverEnvironment } from "./state/server";
 import { useEnvironmentScope } from "./state/session";
 import { shellEnvironment } from "./state/shell";
 import { useAtomCommand } from "./state/use-atom-command";
+import { useOpenInResearchHub } from "./useOpenInResearchHub";
 import { toastManager } from "./components/ui/toast";
 import { useAtomValue } from "@effect/atom-react";
 import { msg, useMessages } from "gt-react";
@@ -34,6 +35,7 @@ import type { MessageResolver } from "./i18n/messages";
 export type FileContextMenuAction =
   | "reveal-in-folder"
   | "open"
+  | "open-in-research-hub"
   /** Submenu parent; never the activated id. */
   | "open-with"
   | `editor:${EditorId}`;
@@ -67,6 +69,7 @@ const EDITOR_LABEL_BY_ID = new Map(EDITORS.map((editor) => [editor.id, editor.la
 export interface FileContextMenuCapabilities {
   readonly revealLabel: string | undefined;
   readonly canOpenDefault: boolean;
+  readonly canOpenInResearchHub: boolean;
   readonly editorIds: ReadonlyArray<EditorId>;
 }
 
@@ -83,6 +86,12 @@ function buildFileContextMenuItems(input: {
       id: "open",
       label: input.resolve(msg({ context: "verb, opens a file" })`Open`),
       icon: "pencil",
+    });
+  }
+  if (input.capabilities.canOpenInResearchHub) {
+    items.push({
+      id: "open-in-research-hub",
+      label: input.resolve(msg("Open in research hub")),
     });
   }
   if (input.capabilities.revealLabel !== undefined) {
@@ -115,6 +124,7 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
   const configAtom = serverEnvironment.configValueAtom(environmentId);
   const resolve = useMessages();
 
+  const openInResearchHub = useOpenInResearchHub(environmentId);
   const remoteOpen = useRemoteOpenResolution(environmentId);
   const remoteCapableEditors = useRemoteCapableEditors();
   const mode = environmentId !== null && remoteOpen.isResolved ? remoteOpen.state.mode : null;
@@ -142,6 +152,7 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
   const capabilities: FileContextMenuCapabilities = {
     revealLabel,
     canOpenDefault: isLocalExec && availableEditors.includes("file-manager"),
+    canOpenInResearchHub: openInResearchHub !== undefined,
     editorIds: availableEditors,
   };
   const editorIcons = useEditorMenuIcons(availableEditors);
@@ -156,6 +167,10 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
     const absolutePath = resolveFileContextMenuAbsolutePath(target);
     if (absolutePath === null || environmentId === null) return;
 
+    if (action === "open-in-research-hub") {
+      await openInResearchHub?.(absolutePath);
+      return;
+    }
     const reveal = action === "reveal-in-folder";
     const editor =
       action === "open" || reveal
