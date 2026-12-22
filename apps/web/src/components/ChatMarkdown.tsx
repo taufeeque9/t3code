@@ -207,6 +207,7 @@ import {
 import { textDirection } from "~/textDirection";
 import { useOpenLink } from "../browser/useOpenLink";
 import { loopbackWebPort, useOpenInSystemBrowser } from "../browser/useOpenInSystemBrowser";
+import { useOpenInResearchHub } from "../useOpenInResearchHub";
 import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
 import { isPreviewAvailableFor } from "../browser/previewRuntime";
 import { isPreviewSupportedInRuntime } from "../previewStateStore";
@@ -1005,6 +1006,7 @@ function useChatMarkdownState(
   const openIssueLink = useOpenIssueLink(threadRef, pullRequestPanelRef);
   const openDeferredMarkdownLink = useOpenLink(threadRef);
   const openInSystemBrowser = useOpenInSystemBrowser(environmentId);
+  const openInResearchHub = useOpenInResearchHub(environmentId);
   const openExternalLink = (href: string) =>
     openInSystemBrowser(href).catch((cause: unknown) => {
       reportMarkdownActionFailure({ operation: "open-link-external", target: href }, cause);
@@ -1351,6 +1353,11 @@ function useChatMarkdownState(
                   cwd,
                   resolveHostPath().then(({ absolutePath }) => absolutePath),
                 )
+            : undefined
+        }
+        onOpenInResearchHub={
+          openInResearchHub
+            ? () => openInResearchHub(resolveHostPath().then(({ absolutePath }) => absolutePath))
             : undefined
         }
         onOpenInBrowser={

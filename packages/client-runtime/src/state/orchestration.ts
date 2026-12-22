@@ -207,6 +207,11 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       staleTimeMs: Number.POSITIVE_INFINITY,
       idleTtlMs: 60_000,
     }),
+    // A command, not a query: it answers one menu click and the hub's index changes between them.
+    findResearchHubFileLink: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:research-hub-file-link",
+      tag: ORCHESTRATION_V2_WS_METHODS.getResearchHubFileLink,
+    }),
     stopWorkflow: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:orchestration:stop-workflow",
       tag: ORCHESTRATION_V2_WS_METHODS.stopWorkflow,

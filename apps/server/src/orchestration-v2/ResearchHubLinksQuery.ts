@@ -1,4 +1,7 @@
 import {
+  OrchestrationV2GetResearchHubFileLinkError,
+  type OrchestrationV2GetResearchHubFileLinkInput,
+  type OrchestrationV2GetResearchHubFileLinkResult,
   OrchestrationV2GetResearchHubLinksError,
   type OrchestrationV2GetResearchHubLinksInput,
   type OrchestrationV2GetResearchHubLinksResult,
@@ -6,10 +9,29 @@ import {
 } from "@t3tools/contracts";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import * as SqlClient from "effect/sql/SqlClient";
+
+const HUB_TIMEOUT = "5 seconds";
+
+/** What the hub's `GET /api/locate` says of an absolute path. */
+const LocatedFile = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("found"),
+    project: Schema.String,
+    path: Schema.String,
+    kind: Schema.String,
+  }),
+  Schema.Struct({ status: Schema.Literal("missing"), reason: Schema.String }),
+  Schema.Struct({ status: Schema.Literals(["outside", "not_a_path"]) }),
+]);
+/** `tailnet` is the origin the hub is served at off its own machine, when it has one. */
+const HubInstance = Schema.Struct({ tailnet: Schema.optionalKey(Schema.String) });
 
 const PROJECTS = new Set<string>(["notes", "studies"]);
 // ASCII only: prose in other scripts often follows a URL with no space between them.
@@ -92,11 +114,21 @@ export class ResearchHubLinksQuery extends Context.Service<
       OrchestrationV2GetResearchHubLinksResult,
       OrchestrationV2GetResearchHubLinksError
     >;
+    /** The page showing a file of this host in the hub this host reaches. */
+    readonly getResearchHubFileLink: (
+      input: OrchestrationV2GetResearchHubFileLinkInput,
+    ) => Effect.Effect<
+      OrchestrationV2GetResearchHubFileLinkResult,
+      OrchestrationV2GetResearchHubFileLinkError
+    >;
   }
 >()("t3/orchestration-v2/ResearchHubLinksQuery") {}
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const httpClient = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
+  // The hub's own CLI reads the same variable.
+  const hubUrl = yield* Config.String("HUB_URL").pipe(Config.withDefault("http://127.0.0.1:8700"));
 
   const getResearchHubLinks = Effect.fn("ResearchHubLinksQuery.getResearchHubLinks")(
     function* (input: OrchestrationV2GetResearchHubLinksInput) {
@@ -121,7 +153,44 @@ const make = Effect.gen(function* () {
       ),
   );
 
-  return ResearchHubLinksQuery.of({ getResearchHubLinks });
+  const getResearchHubFileLink = Effect.fn("ResearchHubLinksQuery.getResearchHubFileLink")(
+    function* (input: OrchestrationV2GetResearchHubFileLinkInput) {
+      const [located, instance] = yield* Effect.all(
+        [
+          httpClient
+            .execute(
+              HttpClientRequest.get(new URL("/api/locate", hubUrl)).pipe(
+                HttpClientRequest.setUrlParam("path", input.path),
+              ),
+            )
+            .pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(LocatedFile))),
+          httpClient
+            .execute(HttpClientRequest.get(new URL("/api/instance", hubUrl)))
+            .pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(HubInstance))),
+        ],
+        { concurrency: "unbounded" },
+      );
+      if (located.status !== "found") {
+        return {
+          status: "missing" as const,
+          reason: located.status === "missing" ? located.reason : null,
+        };
+      }
+      const url = new URL("/", instance.tailnet ?? hubUrl);
+      url.searchParams.set("project", located.project);
+      url.searchParams.set(located.kind === "folder" ? "folder" : "path", located.path);
+      return { status: "found" as const, url: url.href };
+    },
+    (effect, input) =>
+      effect.pipe(
+        Effect.timeout(HUB_TIMEOUT),
+        Effect.mapError(
+          (cause) => new OrchestrationV2GetResearchHubFileLinkError({ path: input.path, cause }),
+        ),
+      ),
+  );
+
+  return ResearchHubLinksQuery.of({ getResearchHubLinks, getResearchHubFileLink });
 });
 
 export const layer = Layer.effect(ResearchHubLinksQuery, make);
