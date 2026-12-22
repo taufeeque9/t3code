@@ -1,3 +1,4 @@
+import { graphemePrefix } from "@t3tools/shared/graphemes";
 import {
   isDeliveredProviderTurn,
   latestProviderTurnForAttempt,
@@ -35,10 +36,7 @@ function compactLabel(value: unknown, maxLength = MAX_LABEL_LENGTH): string | un
   const text = value.replaceAll(/\s+/g, " ").trim();
   if (text.length === 0) return undefined;
   if (text.length <= maxLength) return text;
-  // Half an emoji serializes to a lone surrogate escape, which provider JSON parsers reject.
-  const last = text.charCodeAt(maxLength - 2);
-  const end = last >= 0xd800 && last <= 0xdbff ? maxLength - 2 : maxLength - 1;
-  return `${text.slice(0, end)}…`;
+  return `${graphemePrefix(text, maxLength - 1)}…`;
 }
 
 /** A bounded label that keeps its id suffix whole whenever it fits. */
@@ -53,6 +51,7 @@ export function cancelledTurnItemWork(
   item: OrchestrationV2TurnItem,
   resumeId?: string,
 ): Work | undefined {
+  const owner = item.runId === null ? {} : { runId: item.runId };
   switch (item.type) {
     case "subagent": {
       const nativeId =
@@ -73,6 +72,7 @@ export function cancelledTurnItemWork(
           item.origin === "provider_native" && resumeId !== undefined
             ? `resume:${item.driver}:${resumeId}`
             : item.id,
+        ...owner,
       };
     }
     case "command_execution":
@@ -81,6 +81,7 @@ export function cancelledTurnItemWork(
         label: compactLabel(item.input) ?? compactLabel(item.title) ?? "background command",
         id: item.id,
         ...(item.completionWake === "always" ? { awaited: true as const } : {}),
+        ...owner,
       };
     case "dynamic_tool": {
       const monitor =
@@ -91,6 +92,7 @@ export function cancelledTurnItemWork(
         kind: monitor ? "monitor" : "task",
         label: compactLabel(item.title) ?? compactLabel(item.toolName) ?? "background tool",
         id: item.id,
+        ...owner,
       };
     }
     default:
@@ -126,11 +128,13 @@ function restartWorkKind(task: OrchestrationV2PendingBackgroundTask): Work["kind
 }
 
 export function cancelledRosterTaskWork(task: OrchestrationV2PendingBackgroundTask): Work {
+  const owner = task.runId === undefined ? {} : { runId: task.runId };
   if (task.parentTaskId !== undefined) {
     return {
       kind: "subagent",
       label: labelWithId(task.description, "background task", ` (subagent ${task.parentTaskId})`),
       id: task.parentTaskId,
+      ...owner,
     };
   }
   const kind = restartWorkKind(task);
@@ -143,6 +147,7 @@ export function cancelledRosterTaskWork(task: OrchestrationV2PendingBackgroundTa
       ) ?? "background task",
     id: task.taskId,
     ...(task.awaited === true ? { awaited: true as const } : {}),
+    ...owner,
   };
 }
 
@@ -448,6 +453,19 @@ export function isAwaitedWork(work: Pick<Work, "kind" | "awaited">): boolean {
   return work.awaited === true || (work.kind !== "shell" && work.kind !== "monitor");
 }
 
+/**
+ * Lost work is recorded on the latest run, whose continuation restarts it. This tells whether that
+ * continuation restarts awaited work of the given runs, so their wait stays open for it.
+ */
+export function carriesAwaitedWorkOf(
+  source: Pick<OrchestrationV2Run, "restartCancelledBackgroundWork">,
+  owns: (runId: RunId) => boolean,
+): boolean {
+  return (source.restartCancelledBackgroundWork ?? []).some(
+    (work) => work.runId !== undefined && isAwaitedWork(work) && owns(work.runId),
+  );
+}
+
 export function runOutcome(
   run: Pick<OrchestrationV2Run, "status" | "restartCancelledBackgroundWork">,
 ): OrchestrationV2Run["status"] {
@@ -723,7 +741,10 @@ export function restartContinuationBlockReason(
       >
     >;
     readonly providerTurns: ReadonlyArray<
-      Pick<OrchestrationV2ProviderTurn, "id" | "runAttemptId" | "ordinal" | "status">
+      Pick<
+        OrchestrationV2ProviderTurn,
+        "id" | "runAttemptId" | "ordinal" | "status" | "promptDropped"
+      >
     >;
     readonly turnItems: ReadonlyArray<OrchestrationV2TurnItem>;
   },
@@ -741,6 +762,7 @@ export function restartContinuationBlockReason(
   if (
     !settled &&
     turn !== undefined &&
+    isDeliveredProviderTurn(turn) &&
     (turn.status === "completed" || turn.status === "failed" || turn.status === "interrupted")
   )
     return "provider-turn-ended";

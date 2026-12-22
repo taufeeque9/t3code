@@ -1,4 +1,4 @@
-import { graphemeSegmenter } from "./graphemes.ts";
+import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import type {
   EventId,
@@ -46,13 +46,7 @@ export function subagentThreadTitle(input: {
   if (detail === undefined) {
     return `${input.parentTitle} subagent ${input.ordinal}`;
   }
-  if (detail.length <= 72) return detail;
-  let prefix = "";
-  for (const { segment } of graphemeSegmenter().segment(detail)) {
-    if (prefix.length + segment.length > 69) break;
-    prefix += segment;
-  }
-  return `${prefix}...`;
+  return detail.length <= 72 ? detail : `${graphemePrefix(detail, 69)}...`;
 }
 
 export function makeSubagentChildThread(input: {
@@ -67,10 +61,11 @@ export function makeSubagentChildThread(input: {
   readonly createdBy: OrchestrationV2Actor;
   readonly creationSource: OrchestrationV2CreationSource;
 }): OrchestrationV2AppThread {
-  // The remote parent delegated the parent thread, not its subagents.
+  // The remote parent delegated the parent thread, and an agent launched it, not its subagents.
   // Nor does a subagent take part in its parent's move, or join its group.
   const {
     delegatedFrom: _delegatedFrom,
+    launchedFrom: _launchedFrom,
     handoff: _handoff,
     group: _group,
     ...inherited
@@ -439,7 +434,11 @@ export function delegatedCompletionWakeDetail(
     const task = tasks.find((candidate) => candidate.id === taskId);
     // A follow-up gets a fresh task id; the child thread links it to the task delegate_task returned.
     const thread = task?.childThreadId == null ? "" : ` in child thread ${task.childThreadId}`;
-    const label = `Delegated task ${taskId}${task?.title == null ? "" : ` (${task.title})`}${thread}${task === undefined ? " reached a terminal state" : ` [${task.status}]`}`;
+    const title = task?.title?.replace(/\s+/g, " ").trim();
+    const label =
+      task === undefined
+        ? `Delegated task ${taskId} reached a terminal state`
+        : `Delegated task ${title ? `"${title}" ` : ""}[${task.status}]${thread} (…${taskId.slice(-4)})`;
     const pointer = `Use task_status with taskId ${taskId} to read the result.`;
     const fallback = `${label}. ${pointer}`;
     const heading = `${label}:\n`;

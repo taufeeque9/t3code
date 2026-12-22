@@ -219,7 +219,8 @@ and child threads on the parent's account.
   project or machine (hero headline, draft environment routing, add-to-machine)
 - `apps/mobile/src/features/threads/new-task-flow-provider.tsx`: derives
   `selectedModel` through the same helper when the draft has no explicit pick
-- `autoPickProviderAccount` server setting (default on) in `packages/contracts/src/settings.ts`;
+- `autoPickProviderAccount` server setting (default on) in `packages/contracts/src/settings.ts`, with
+  a row in upstream's managed-policy baseline (`policy/fixtures/current.json`);
   the toggle is `AutoPickProviderAccountRow` in Settings → Providers → Advanced, with a
   settings-search entry. Mobile has no toggle; it follows the server setting.
 - `apps/server/src/mcp/OrchestratorMcpService.ts`: `pickAccountByLimits`, called at the
@@ -486,7 +487,7 @@ migrations from ID 50 onward run one ID later here (`OrchestrationV2` is 56).
 Preserve every released ID/name pair in `Migrations.ts`; renumbering would make
 a later schema change look already applied. `FIRST_V2_MIGRATION_ID` is 56 for the same reason, and
 `Migrations.test.ts` names IDs one higher than upstream's copy, and its file
-registration check compares names only. Upstream's migrations through 171 land at fork IDs through 172,
+registration check compares names only. Upstream's migrations through 178 land at fork IDs through 179,
 and upstream's per-migration tests run one ID later. `Migrations.ts` also names IDs outside its
 table, each shifted by one: `LONG_MIGRATION_IDS`, `LATEST_DEADLINE_BREAKING_MIGRATION_ID`, and the
 prefetch check in `runMigrations`. Comments keep upstream's numbers, which match the file names.
@@ -494,7 +495,8 @@ Upstream deleted most per-migration tests (#49319); the fork's ID-shifted copies
 went with them.
 Append incoming upstream migrations
 at the next free fork ID and adjust tests that name migration IDs, including
-the dev-database migration test.
+the dev-database migration test. Git merges upstream's new rows without a
+conflict and with upstream's numbers, so check the end of the list after every merge.
 
 `scripts/fixtures/desktop-launch/statev2.sqlite` carries the fork's ledger too, with
 migration 50's tables added, and `Migrations.test.ts` upgrades it. If upstream replaces
@@ -629,24 +631,23 @@ only what it lacks (duplicating the focused route, per-window bridge limits).
 
 ### Telemetry is opt-in
 
-Upstream sends product analytics to `ingest.t3.codes` unless
-`T3CODE_TELEMETRY_ENABLED=false`. The fork defaults it to off, so a missing
-variable (a fresh shell, the devbox server) never sends events.
-`T3CODE_TELEMETRY_ENABLED=true` turns it back on.
+Upstream sends product analytics at the **Minimal** level unless the user picks
+**Off** (#56412). The fork defaults the level to Off, so a fresh install, shell or
+devbox server never sends events until someone picks a level in Settings or sets
+`T3CODE_TELEMETRY_TIER` or `T3CODE_TELEMETRY_ENABLED=true`.
 
-- `AnalyticsService.ts`: `enabledByDefault` is `false`, both at startup and in
-  the desktop shell-consent read inside `telemetryEnabled`. That read decides on
-  its own, because the startup value predates the shell profile; upstream gates
-  it on the startup value, which would keep a desktop launched without the
-  variable from ever opting in. Upstream's `DO_NOT_TRACK` still wins.
-- `otelEnvironment.ts`: `isRelayTracingEnabled` requires the variable to be
-  `true` and honours `DO_NOT_TRACK`; upstream's CI exception is dropped as redundant. The desktop renderer's relay answer (`installRelayTelemetryEnabled`) is
-  therefore `false` before shell discovery when the variable is unset, not upstream's `null`. Fork builds carry no relay trace credentials, so this only matters if
-  some are configured.
-- `docs/user/telemetry.md` describes the opt-in, and the onboarding
+- `packages/contracts/src/settings.ts`: `DEFAULT_TELEMETRY_TIER` is `"off"`. Server
+  analytics, relay tracing and the desktop and web clients all read it.
+- Upstream's tests that assume Minimal pass a level or expect Off
+  (`AnalyticsService.test.ts`, `otelEnvironment.test.ts`, `relayTracing.test.ts`,
+  `serverSettings.test.ts`).
+- `docs/user/telemetry.md` names Off as the default, and the onboarding
   `WelcomePage.tsx` telemetry notice says usage data is sent only after opting in.
 
-**On conflict:** take upstream's code and re-apply both defaults.
+On 2026-12-22 upstream's levels replaced the fork's own opt-in checks in
+`AnalyticsService.ts` and `otelEnvironment.ts`.
+
+**On conflict:** take upstream's code and re-apply the one default.
 
 ### An agent archiving its own thread waits for its turn
 

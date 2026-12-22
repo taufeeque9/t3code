@@ -47,7 +47,8 @@ export interface ThreadPopoutCitation {
 }
 
 // Only the main window draws pop-outs; the desktop app names and reveals them per opener page.
-export const threadPopoutsSupported = isElectron && !window.desktopBridge?.secondaryWindow;
+export const threadPopoutsSupported =
+  isElectron && !globalThis.window?.desktopBridge?.secondaryWindow;
 
 // `window.open` reuses a window that has the same name, and a closing window keeps its name for a
 // moment. A fresh name for each pop-out always makes a new window.

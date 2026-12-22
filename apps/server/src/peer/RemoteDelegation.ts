@@ -39,6 +39,7 @@ import {
   formatStopHookResult,
   withExecutedModelNote,
 } from "@t3tools/provider-core/server/subagentProjection";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
 
 import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
@@ -183,6 +184,7 @@ const make = Effect.gen(function* () {
   );
   // Followers live as long as this service, so shutting down stops them.
   const followers = yield* Scope.Scope;
+  const resultLocks = yield* KeyedLock.make<string>();
 
   // One follower runs per open task and holds what it read across a wait of
   // up to FOLLOW_WAIT_MS, so it reads its own task, never the parent's whole
@@ -283,16 +285,20 @@ const make = Effect.gen(function* () {
 
   const delegate: RemoteDelegation["Service"]["delegate"] = Effect.fn("RemoteDelegation.delegate")(
     function* (scope, input) {
-      const parent = yield* threads.getThreadRecords(scope.thread.threadId, ["runs"]).pipe(
-        Effect.mapError(
-          () =>
-            // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; any failed read is reported as thread not found
-            new OrchestratorMcpFailure({
-              code: "thread_not_found",
-              message: "The calling thread was not found.",
-            }),
-        ),
-      );
+      const parent = yield* threads
+        .getThreadRecords(scope.thread.threadId, ["runs"], {
+          runStatuses: ThreadManagement.ACTIVE_RUN_STATUSES,
+        })
+        .pipe(
+          Effect.mapError(
+            () =>
+              // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; any failed read is reported as thread not found
+              new OrchestratorMcpFailure({
+                code: "thread_not_found",
+                message: "The calling thread was not found.",
+              }),
+          ),
+        );
       const parentRun = parent.runs
         .filter(ThreadManagement.isActiveRun)
         .toSorted((left, right) => right.ordinal - left.ordinal)[0];
@@ -381,9 +387,11 @@ const make = Effect.gen(function* () {
           ...(runtimeMode === undefined ? {} : { runtimeMode }),
           ...(interactionMode === undefined ? {} : { interactionMode }),
           // A remote worktree branches from the peer project's default branch, fetching only its configured remote.
-          ...(input.isolation === "worktree"
-            ? { workspaceStrategy: { type: "worktree" as const, startFromOrigin: true } }
-            : {}),
+          // Shared is explicit so the peer's own new-thread default (possibly worktree) does not apply.
+          workspaceStrategy:
+            input.isolation === "worktree"
+              ? { type: "worktree" as const, startFromOrigin: true }
+              : { type: "root" as const },
           message: task,
           clientRequestId: `delegate:${scope.thread.threadId}:${key}`,
           // The thread there shows it is this thread's subagent, with a way back.
@@ -492,7 +500,10 @@ const make = Effect.gen(function* () {
         return sent;
       const parentThreadId = scope.thread.threadId;
       const parent = yield* threads
-        .getThreadRecords(parentThreadId, ["runs", "subagents"])
+        .getThreadRecords(parentThreadId, ["runs", "subagents"], {
+          runStatuses: ThreadManagement.ACTIVE_RUN_STATUSES,
+          includeLatestExecutedRun: true,
+        })
         .pipe(Effect.orElseSucceed(() => undefined));
       const isThere = (task: OrchestrationV2Subagent) =>
         task.remoteChild?.environmentId === environmentId &&
@@ -583,8 +594,11 @@ const make = Effect.gen(function* () {
     result: string,
     stoppedThere: "ran-out" | "stopped" | undefined,
     stopCount?: number,
-    executedModel?: string,
-    resultReportLength?: number,
+    answer?: {
+      readonly runId: RunId;
+      readonly executedModel: string | undefined;
+      readonly reportLength?: number | undefined;
+    },
   ) {
     const attempt = yield* random.uuidV4();
     yield* threads
@@ -597,8 +611,9 @@ const make = Effect.gen(function* () {
         result,
         ...(stoppedThere === undefined ? {} : { stoppedThere }),
         ...(stopCount === undefined ? {} : { stopCount }),
-        ...(executedModel === undefined ? {} : { executedModel }),
-        ...(resultReportLength === undefined ? {} : { resultReportLength }),
+        ...(answer === undefined ? {} : { remoteResultRunId: answer.runId }),
+        ...(answer?.executedModel === undefined ? {} : { executedModel: answer.executedModel }),
+        ...(answer?.reportLength === undefined ? {} : { resultReportLength: answer.reportLength }),
       })
       .pipe(
         Effect.catch((error) =>
@@ -905,6 +920,13 @@ const make = Effect.gen(function* () {
           ...(task.runId === null ? {} : { sourceRunId: task.runId }),
           outcome: "updated",
           summary: "Delegated task has a question",
+          threads: [
+            {
+              environmentId: remote.environmentId,
+              threadId: remote.threadId,
+              ...(remote.title === undefined ? {} : { title: remote.title }),
+            },
+          ],
         },
         attachments: [],
         dispatchMode: { type: "queue_after_active" },
@@ -1135,24 +1157,44 @@ const make = Effect.gen(function* () {
       waited.resultRun !== undefined && !sharedThread
         ? waited.resultRun
         : { runId: waited.runId, status: waited.status };
-    const result = yield* lastReply(
-      scope,
-      remote,
-      resultRun.runId,
-      terminalStatus(resultRun.status),
-      waited.delegatedResultParts?.find((reply) => reply.runId === resultRun.runId) ??
-        waited.stopHookReplies?.find((reply) => reply.runId === resultRun.runId),
-      resultRun.status === "completed",
-    );
-    yield* complete(
-      parentThreadId,
-      taskId,
-      terminalStatus(resultRun.status),
-      result.text ?? noReply,
-      "ran-out",
-      undefined,
-      result.executedModel,
-      result.reportLength,
+    // Promoting queued sends can give several tasks one answer. Serialize only that answer
+    // through the first commit so late followers (including after restart) can reuse it.
+    const { environmentId, threadId } = remote;
+    const { runId, status } = resultRun;
+    yield* resultLocks.withLock(
+      canonicalJsonDigest([parentThreadId, environmentId, threadId, runId]),
+      Effect.gen(function* () {
+        const {
+          subagents: [owner],
+        } = yield* projections.getThreadRecords(parentThreadId, ["subagents"], {
+          subagentRemoteResult: { environmentId, threadId, runId },
+        });
+        const reply =
+          owner?.result == null
+            ? yield* lastReply(
+                scope,
+                remote,
+                runId,
+                terminalStatus(status),
+                waited.delegatedResultParts?.find((part) => part.runId === runId) ??
+                  waited.stopHookReplies?.find((part) => part.runId === runId),
+                status === "completed",
+              )
+            : {
+                text: owner.result,
+                executedModel: owner.executedModel,
+                reportLength: owner.resultReportLength,
+              };
+        yield* complete(
+          parentThreadId,
+          taskId,
+          terminalStatus(status),
+          reply.text ?? noReply,
+          "ran-out",
+          undefined,
+          { runId, executedModel: reply.executedModel, reportLength: reply.reportLength },
+        );
+      }),
     );
     return yield* settled(parentThreadId, taskId);
   });
@@ -1305,7 +1347,7 @@ const make = Effect.gen(function* () {
         // A finished task's follower has ended, so a Stop here that owes its
         // thread there a stop starts it again. Started before the scan below;
         // a Stop that slips between the two stays owed for the next start.
-        yield* Stream.runForEach(threads.streamDomainEvents, (event) =>
+        yield* Stream.runForEach(threads.streamReactorEvents("lifecycle"), (event) =>
           event.type === "subagent.updated" && event.payload.remoteChild?.stoppedThere === false
             ? followOne(event.threadId, event.payload.id).pipe(Effect.forkIn(followers))
             : Effect.void,
