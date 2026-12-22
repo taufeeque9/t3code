@@ -865,7 +865,8 @@ with none, the run fails on the task and opens no thread. This applies whatever
   thread stays there.
 - `ClaudeAdapter.ts`: `providerFailureFromResult` gives a sign-in failure the code
   `authentication_failed`; upstream's code is the generic `api_error`.
-- `packages/shared/src/providerAccountPick.ts`: `accountOutOfLimits`.
+- `packages/shared/src/providerAccountPick.ts`: `belowPercent`, so an account between 95%
+  and 100% is still taken when no other is left.
 
 **On conflict:** keep the two calls around upstream's dispatch. If upstream adds an
 account or model fallback for scheduled runs, take it and re-apply only what it lacks.

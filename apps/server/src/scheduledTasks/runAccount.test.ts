@@ -109,6 +109,12 @@ it.effect.each([
     expected: "other",
   },
   {
+    name: "takes a nearly spent account over failing",
+    own: signedOut,
+    other: { usageLimits: limits(97) },
+    expected: "other",
+  },
+  {
     name: "leaves an account whose run failed sign-in while its probe still reads signed in",
     own: { usageLimits: noReading },
     other: {},

@@ -72,11 +72,15 @@ function futureResetMs(window: ServerProviderUsageWindow, now: number): number |
   return Number.isFinite(resetMs) && resetMs > now ? resetMs : null;
 }
 
-/** The session and weekly windows that meter `model`; null without a usable reading. */
-function modelWindows(candidate: AccountCandidate, model: string, now: number) {
+function rankAccount(
+  candidate: AccountCandidate,
+  model: string,
+  now: number,
+  belowPercent: number,
+): RankedAccount | null {
   const limits = candidate.usageLimits;
   if (!limits || limits.unavailable) return null;
-  return limits.windows
+  const windows = limits.windows
     .filter(
       (window) =>
         (window.kind === "session" || window.kind === "weekly") &&
@@ -87,21 +91,8 @@ function modelWindows(candidate: AccountCandidate, model: string, now: number) {
       const passed = window.resetsAt !== undefined && resetMs === null;
       return { kind: window.kind, resetMs, usedPercent: passed ? 0 : window.usedPercent };
     });
-}
-
-/** Whether a usable reading shows a window that meters `model` fully spent. */
-export function accountOutOfLimits(candidate: AccountCandidate, model: string, now: number) {
-  return modelWindows(candidate, model, now)?.some((window) => window.usedPercent >= 100) ?? false;
-}
-
-function rankAccount(
-  candidate: AccountCandidate,
-  model: string,
-  now: number,
-): RankedAccount | null {
-  const windows = modelWindows(candidate, model, now);
-  if (windows === null || windows.length === 0) return null;
-  if (windows.some((window) => window.usedPercent >= LIMIT_WARNING_PERCENT)) return null;
+  if (windows.length === 0) return null;
+  if (windows.some((window) => window.usedPercent >= belowPercent)) return null;
 
   const binding = windows
     .filter((window) => window.kind === "weekly")
@@ -125,18 +116,18 @@ function rankAccount(
 }
 
 /**
- * Heuristic account choice for a new thread: skip nearly spent accounts, spend the weekly
- * allowance that resets soonest (resets within an hour tie), then prefer an account whose
- * session window is already running and resets sooner, then the most weekly quota left.
- * Returns null when no candidate has a usable reading.
+ * Heuristic account choice for a new thread: spend the weekly allowance that resets soonest (within
+ * an hour tie), then prefer an open session that resets sooner, then the most weekly quota left.
+ * Null when no candidate has a usable reading with every window under `belowPercent`.
  */
 export function pickProviderAccountByLimits(
   candidates: ReadonlyArray<AccountCandidate>,
   model: string,
   now: number,
+  belowPercent = LIMIT_WARNING_PERCENT,
 ): ProviderInstanceId | null {
   const ranked = candidates.flatMap((candidate) => {
-    const account = rankAccount(candidate, model, now);
+    const account = rankAccount(candidate, model, now, belowPercent);
     return account ? [account] : [];
   });
   const knownResets = ranked.flatMap((account) =>

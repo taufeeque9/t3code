@@ -8,10 +8,9 @@ import {
   type ServerProvider,
   type ThreadId,
 } from "@t3tools/contracts";
-import {
-  accountOutOfLimits,
-  pickProviderAccountByLimits,
-} from "@t3tools/shared/providerAccountPick";
+import { usageProbeTime } from "@t3tools/provider-core/server/usageLimits";
+import { pickProviderAccountByLimits } from "@t3tools/shared/providerAccountPick";
+import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -59,39 +58,50 @@ export const make = Effect.gen(function* () {
     );
   };
 
+  const problemOf = Effect.fn("ScheduledTaskRunAccount.problemOf")(function* (
+    provider: ServerProvider,
+    model: string,
+  ) {
+    if (provider.auth.status === "unauthenticated") return "signed out";
+    const now = yield* Clock.currentTimeMillis;
+    if (exhaustedUsageWindow(provider, now, model) !== undefined) return "out of usage limits";
+    const failure = (yield* Ref.get(failures)).get(provider.instanceId);
+    if (failure === undefined) return null;
+    const limits = provider.usageLimits;
+    const probedAt = usageProbeTime(provider);
+    // A healthy account that never reports limits could not clear its failure, so it is retried.
+    const recovered =
+      limits === undefined || limits.unavailable?.reason === "unsupported"
+        ? provider.status === "ready"
+        : !limits.unavailable && probedAt !== undefined && Date.parse(probedAt) > failure.at;
+    if (!recovered) return failure.problem;
+    yield* Ref.update(failures, (current) => {
+      const next = new Map(current);
+      if (next.get(provider.instanceId) === failure) next.delete(provider.instanceId);
+      return next;
+    });
+    return null;
+  });
+
   const pick = Effect.fn("ScheduledTaskRunAccount.pick")(function* (
     projectId: ProjectId,
     selection: ModelSelection,
   ) {
     if (registry === undefined) return selection;
-    const providers = yield* registry.refreshInstance(selection.instanceId);
-    const now = yield* Clock.currentTimeMillis;
-    const failed = yield* Ref.get(failures);
-    const problemOf = (provider: ServerProvider): AccountProblem | null => {
-      if (provider.auth.status === "unauthenticated") return "signed out";
-      if (accountOutOfLimits(provider, selection.model, now)) return "out of usage limits";
-      const failure = failed.get(provider.instanceId);
-      const limits = provider.usageLimits;
-      // An account that never reports limits could not clear its failure, so it is tried again.
-      if (failure === undefined || limits === undefined) return null;
-      const held = limits.unavailable
-        ? limits.unavailable.reason === "probeFailed"
-        : Date.parse(limits.checkedAt) <= failure.at;
-      return held ? failure.problem : null;
-    };
-    const current = providers.find((provider) => provider.instanceId === selection.instanceId);
-    const problem = current === undefined ? null : problemOf(current);
-    if (current === undefined || problem === null) return selection;
-    const candidates = yield* Effect.filter(
+    const { instanceId, model } = selection;
+    const providers = yield* registry.refreshInstance(instanceId);
+    const pinned = providers.find((provider) => provider.instanceId === instanceId);
+    const problem = pinned === undefined ? null : yield* problemOf(pinned, model);
+    if (pinned === undefined || problem === null) return selection;
+    let candidates = yield* Effect.filter(
       providers.filter(
         (provider) =>
-          provider.driver === current.driver &&
-          provider.instanceId !== current.instanceId &&
+          provider.driver === pinned.driver &&
+          provider.instanceId !== instanceId &&
           provider.enabled &&
           provider.installed &&
           isProviderAvailable(provider) &&
-          provider.models.some((model) => model.slug === selection.model) &&
-          problemOf(provider) === null,
+          provider.models.some(({ slug }) => slug === model),
       ),
       (provider) =>
         threadManagement.isProviderInstanceEnabledForProject({
@@ -99,11 +109,21 @@ export const make = Effect.gen(function* () {
           instanceId: provider.instanceId,
         }),
     );
-    const instanceId = pickProviderAccountByLimits(candidates, selection.model, now);
-    if (instanceId !== null) return { ...selection, instanceId };
-    const name = current.displayName ?? current.instanceId;
+    const now = yield* Clock.currentTimeMillis;
+    while (true) {
+      const candidateId =
+        pickProviderAccountByLimits(candidates, model, now) ??
+        pickProviderAccountByLimits(candidates, model, now, 100);
+      if (candidateId === null) break;
+      const refreshed = (yield* registry.refreshInstance(candidateId)).find(
+        (provider) => provider.instanceId === candidateId,
+      );
+      if (refreshed !== undefined && (yield* problemOf(refreshed, model)) === null)
+        return { ...selection, instanceId: candidateId };
+      candidates = candidates.filter((provider) => provider.instanceId !== candidateId);
+    }
     return yield* new ScheduledTaskError({
-      message: `${name} is ${problem}, and no other account of this provider can run ${selection.model}.`,
+      message: `${pinned.displayName ?? instanceId} is ${problem}, and no other account of this provider can run ${model}.`,
     });
   });
 
