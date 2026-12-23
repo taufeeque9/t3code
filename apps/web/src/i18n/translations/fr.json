@@ -4980,6 +4980,8 @@
   "23fefe40b683dceb": "Données d’accessibilité",
   "6bf2a0fd092728b2": "Des éléments d’accessibilité structurés ont été inclus, mais ils n’ont aucun nom ni aucune valeur lisible.",
   "2b3277dfb1df94a4": "L’app ou le backend de capture n’a pas fourni de données d’accessibilité vérifiées.",
+  "ec8ccedd624be095": "Arrêter la commande",
+  "1e3aff6b165c7a6c": "Impossible d’arrêter la commande",
   "89052811c1c99cf6": "inactif",
   "912e2ec7f0916961": "en attente",
   "ee09132fd00f7052": "en cours",
@@ -5012,6 +5014,7 @@
   "3ec95125ff90f5aa": ["En attente · ", { "i": 1, "v": "v" }],
   "9c5f184018ed82ab": ["En cours · ", { "i": 1, "v": "v" }],
   "58ac05b9fbce58ce": "Arrêt...",
+  "2e6254ef1658c555": "Arrêter",
   "4bf9327818b58241": "Arrêter",
   "b39e709c216e32ce": ["Ce fil a tourné pour la dernière fois sur ", { "i": 1, "v": "v" }, ". L’envoi continuera sur", " ", { "i": 2, "v": "v" }, "."],
   "baec24b57be07732": [

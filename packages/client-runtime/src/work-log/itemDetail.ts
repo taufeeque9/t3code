@@ -26,6 +26,23 @@ import * as DateTime from "effect/DateTime";
 
 const MAX_TEXT_BLOCK_DEPTH = 4;
 
+const COMMAND_STOP_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent", "codex"]);
+
+/** Whether the item's provider can end one command and leave the turn running. */
+export function providerStopsCommands(
+  item: Pick<OrchestrationV2TurnItem, "nativeItemRef">,
+): boolean {
+  return item.nativeItemRef != null && COMMAND_STOP_DRIVERS.has(item.nativeItemRef.driver);
+}
+
+export function canStopCommand(
+  item: Pick<OrchestrationV2TurnItem, "type" | "status" | "nativeItemRef"> | undefined,
+): boolean {
+  return (
+    item?.type === "command_execution" && item.status === "running" && providerStopsCommands(item)
+  );
+}
+
 export function threadReadTarget(
   item: OrchestrationV2TurnItem | undefined,
   sourceEnvironmentId: EnvironmentId,

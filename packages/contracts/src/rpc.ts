@@ -315,6 +315,7 @@ import {
   OrchestrationV2GetResearchHubFileLinkError,
   OrchestrationV2GetResearchHubLinksError,
   OrchestrationV2StopWorkflowError,
+  OrchestrationV2StopCommandError,
   OrchestrationV2ForceStopThreadError,
   OrchestrationV2DispatchCommandError,
   OrchestrationV2GetShellSnapshotError,
@@ -2498,6 +2499,12 @@ const WsOrchestrationV2StopWorkflowRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.st
   error: Schema.Union([OrchestrationV2StopWorkflowError, EnvironmentAuthorizationError]),
 });
 
+const WsOrchestrationV2StopCommandRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.stopCommand, {
+  payload: OrchestrationV2RpcSchemas.stopCommand.input,
+  success: OrchestrationV2RpcSchemas.stopCommand.output,
+  error: Schema.Union([OrchestrationV2StopCommandError, EnvironmentAuthorizationError]),
+});
+
 const WsOrchestrationV2ForceStopThreadRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.forceStopThread, {
   payload: OrchestrationV2RpcSchemas.forceStopThread.input,
   success: OrchestrationV2RpcSchemas.forceStopThread.output,
@@ -3102,6 +3109,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2GetResearchHubLinksRpc,
   WsOrchestrationV2GetResearchHubFileLinkRpc,
   WsOrchestrationV2StopWorkflowRpc,
+  WsOrchestrationV2StopCommandRpc,
   WsOrchestrationV2ForceStopThreadRpc,
   WsOrchestrationV2GetTurnItemRpc,
   WsOrchestrationV2GetTurnDiffRpc,

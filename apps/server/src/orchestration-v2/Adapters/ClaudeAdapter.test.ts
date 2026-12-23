@@ -10648,6 +10648,142 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("stops one foreground command, tells Claude the user did, and keeps the turn", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness({
+        query: { onInterrupt: () => Effect.die("Stopping a command must not interrupt its turn") },
+      });
+      yield* h.startTurn("Run two commands.");
+      yield* h.claude.emitAndWait(
+        F.assistantToolUse([
+          { id: "toolu-stuck", name: "Bash", input: { command: "sleep 900" } },
+          { id: "toolu-other", name: "Bash", input: { command: "false" } },
+        ]),
+      );
+      // Claude has not registered the command as a task yet.
+      const stopping = yield* h.runtime.stopCommand!({
+        providerThread: h.providerThread,
+        nativeItemId: "toolu-stuck",
+      }).pipe(Effect.forkScoped);
+      yield* TestClock.adjust("1 second");
+      assert.deepEqual(h.claude.stoppedTaskIds(), []);
+      yield* h.claude.emitAndWait(
+        F.taskStarted({
+          taskId: "task-stuck",
+          toolUseId: "toolu-stuck",
+          isBackgrounded: false,
+          taskType: "local_bash",
+        }),
+      );
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.join(stopping);
+      assert.deepEqual(h.claude.stoppedTaskIds(), ["task-stuck"]);
+
+      const [onToolFailure] = (h.claude.latestOptions()?.hooks?.PostToolUseFailure ?? []).flatMap(
+        (matcher) => matcher.hooks,
+      );
+      const noteFor = (toolUseId: string) =>
+        Effect.promise(() =>
+          onToolFailure!(
+            {
+              hook_event_name: "PostToolUseFailure",
+              tool_name: "Bash",
+              tool_input: {},
+              tool_use_id: toolUseId,
+              error: "Exit code 137",
+              session_id: "session",
+              transcript_path: "",
+              cwd: "",
+            },
+            toolUseId,
+            { signal: new AbortController().signal },
+          ),
+        );
+      assert.include(JSON.stringify(yield* noteFor("toolu-stuck")), "The user stopped this");
+      assert.deepEqual(yield* noteFor("toolu-other"), {});
+
+      yield* h.claude.emitAndWait(
+        F.toolResult([
+          { toolUseId: "toolu-stuck", content: "Exit code 137\n[killed]", isError: true },
+          { toolUseId: "toolu-other", content: "Exit code 1", isError: true },
+        ]),
+      );
+      for (const [nativeId, status] of [
+        ["toolu-stuck", "interrupted"],
+        ["toolu-other", "failed"],
+      ] as const) {
+        yield* h.harness.awaitEventOf(
+          "turn_item.updated",
+          (e) => e.turnItem.nativeItemRef?.nativeId === nativeId && e.turnItem.status === status,
+        );
+      }
+      yield* h.finishTurn("Moving on.");
+      assert.equal((yield* h.awaitTerminal(1)).status, "completed");
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("stops one background command without leaving the thread waiting for its wake", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      const listed = (taskId: string) => ({
+        task_id: taskId,
+        task_type: "local_bash",
+        description: taskId,
+      });
+      yield* h.startTurn("Start two waits.");
+      yield* h.claude.emitAndWait(
+        F.assistantToolUse(
+          ["stop", "keep"].map((id) => ({
+            id: `toolu-${id}`,
+            name: "Bash",
+            input: { command: `./${id}.sh`, run_in_background: true },
+          })),
+        ),
+      );
+      for (const id of ["stop", "keep"]) {
+        yield* h.claude.emitAndWait(
+          F.taskStarted({
+            taskId: id,
+            toolUseId: `toolu-${id}`,
+            isBackgrounded: true,
+            taskType: "local_bash",
+          }),
+        );
+      }
+      yield* h.claude.emitAndWait(
+        F.toolResult(
+          ["stop", "keep"].map((id) => ({ toolUseId: `toolu-${id}`, content: "In background" })),
+        ),
+      );
+      yield* h.finishTurn("Waiting.");
+      yield* h.awaitTerminal(1);
+      assert.sameMembers(
+        h.publishedRoster().map((task) => task.taskId),
+        ["stop", "keep"],
+      );
+
+      yield* h.runtime.stopCommand!({
+        providerThread: h.providerThread,
+        nativeItemId: "toolu-stop",
+      });
+      assert.deepEqual(h.claude.stoppedTaskIds(), ["stop"]);
+      yield* h.claude.emitAndWait(
+        F.taskNotification({
+          taskId: "stop",
+          toolUseId: "toolu-stop",
+          status: "stopped",
+          summary: "stop",
+        }),
+      );
+      yield* h.claude.emitAndWait(F.bgTasksChanged([listed("keep")]));
+      yield* h.harness.awaitEventOf(
+        "provider_thread.updated",
+        (e) =>
+          e.providerThread.pendingBackgroundTasks?.map((task) => task.taskId).join() === "keep",
+      );
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect.each([false, true] as const)(
     "stops one native subagent while its sibling keeps running (ownerSettled=%s)",
     (ownerSettled) =>

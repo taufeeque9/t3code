@@ -12,6 +12,7 @@ import {
   resolveViewedImageAsset,
   workEntriesViewedImagePaths,
 } from "@t3tools/client-runtime/work-log/presentation";
+import { canStopCommand } from "@t3tools/client-runtime/work-log/item-detail";
 import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
 import { useAssetUrls } from "~/assets/assetUrls";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -49,6 +50,7 @@ import {
   type TimelineWorkEntry,
   type TimelineRow,
 } from "./timelineRowContext";
+import { StopCommandButton } from "./StopCommandButton";
 import { ProviderStartingIcon } from "./ProviderStartingIcon";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
@@ -716,7 +718,8 @@ export function LiveWorkEntryTimelineRow({
       ? sliceThoughtPreviewSource(row.entry.detail ?? label)
       : null;
 
-  return (
+  const projected = row.entry.projectedItem;
+  const activity = (
     <button
       type="button"
       className={cn(
@@ -790,6 +793,18 @@ export function LiveWorkEntryTimelineRow({
         active={row.active}
       />
     </button>
+  );
+  // The expanded group shows Stop on the command's own row.
+  if (!projected || row.expanded || !canStopCommand(projected.item)) return activity;
+  return (
+    <div className="flex items-end gap-1.5 text-sm leading-6">
+      <div className="min-w-0 flex-1">{activity}</div>
+      <StopCommandButton
+        environmentId={ctx.activeThreadEnvironmentId}
+        threadId={projected.sourceThreadId}
+        itemId={projected.sourceItemId}
+      />
+    </div>
   );
 }
 

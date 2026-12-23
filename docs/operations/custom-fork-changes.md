@@ -307,6 +307,36 @@ stop-hook self-check fully expanded", "keeps a response with a stop-hook
 follow-up unfolded"). Retire them only once those fold tests pass on upstream's
 code without the fork's checks.
 
+### Chat: stop one command
+
+Upstream's Stop ends the whole turn, pauses the queue and ends all background work. Its
+only narrower stop is for Claude workflows. The fork adds a **Stop** on each running
+command row and on each command or monitor in the background work details, which ends
+that command and leaves the turn and the queue alone.
+
+- Contracts and RPC: `orchestration.stopCommand`, beside upstream's `stopWorkflow` in
+  every list that names it. `ThreadManagementService.stopCommand` finds the session that
+  runs the item, walking up from a native subagent's thread to its parent.
+- `ProviderAdapter.ts`: optional `stopCommand`, implemented for Claude and Codex only.
+  Cursor and OpenCode can end just their background shells (upstream's `stopTask`), so
+  their rows get no button; `COMMAND_STOP_DRIVERS` in `client-runtime`'s `itemDetail.ts`
+  lists the drivers that do.
+- `ClaudeAdapter.ts`: uses the SDK's `stopTask`, which also ends foreground commands once
+  Claude has registered them (about three seconds in). The result says only `[killed]`,
+  so a `PostToolUseFailure` hook adds that the user did it. A stopped background task
+  never wakes Claude, so its wake eligibility is dropped, or the thread would wait forever.
+- `CodexAdapter.ts`: terminates the command's terminal and reuses upstream's
+  `userStoppedCommandItemIds`, so the exit wakes nobody and shows as stopped, not failed.
+  Codex is not told who ended the command.
+- `StopCommandButton.tsx`, rendered by `TimelineWorkEntryRow.tsx`,
+  `TimelineWorkGroupRows.tsx` (the live row) and `BackgroundWorkDetails.tsx`
+- Tests: "stops one ... command" in the Claude and Codex adapter tests
+
+No MCP tool: agents have their own way to stop what they started.
+
+**On conflict:** keep the fork's calls beside upstream's `stopWorkflow` and `stopTask`.
+Retire it if upstream lets a user stop a single foreground command.
+
 ### Delegation: Stop hook results
 
 Codex correlates a blocked `stop` notification with the injected `hookPrompt`

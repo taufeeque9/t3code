@@ -1,6 +1,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
+import { providerStopsCommands } from "@t3tools/client-runtime/work-log/item-detail";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
@@ -30,6 +31,7 @@ import { ShellCommandBlock } from "./ShellCommandBlock";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { useThreadNowDisclosure } from "./ThreadNow";
 import { threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
+import { StopCommandButton } from "./StopCommandButton";
 import { SubagentTurnItemLink } from "./V2LifecycleRow";
 import { WatchedPullRequests } from "./WatchedPullRequests";
 
@@ -323,23 +325,37 @@ function BackgroundWorkDetailsContent(
               {other.map(({ task, title, command, commandAsTitle, outputItemId, item }, index) => {
                 const isLast = index === other.length - 1 && watches.length === 0;
                 const waiting = item?.status === "waiting" || backgroundWorkHoldsCompletion([task]);
+                const stoppable =
+                  (task.kind === "command" || task.kind === "monitor") &&
+                  item !== undefined &&
+                  providerStopsCommands(item);
                 const status = (
-                  <BackgroundWorkStatus
-                    label={
-                      waiting
-                        ? gt({ context: "status of background work" })`Waiting`
-                        : gt({ context: "status of background work" })`Running`
-                    }
-                    timing={
-                      item?.startedAt
-                        ? {
-                            status: waiting && item.status === "running" ? "waiting" : item.status,
-                            startedAt: DateTime.formatIso(item.startedAt),
-                            completedAt: null,
-                          }
-                        : null
-                    }
-                  />
+                  <>
+                    <BackgroundWorkStatus
+                      label={
+                        waiting
+                          ? gt({ context: "status of background work" })`Waiting`
+                          : gt({ context: "status of background work" })`Running`
+                      }
+                      timing={
+                        item?.startedAt
+                          ? {
+                              status:
+                                waiting && item.status === "running" ? "waiting" : item.status,
+                              startedAt: DateTime.formatIso(item.startedAt),
+                              completedAt: null,
+                            }
+                          : null
+                      }
+                    />
+                    {stoppable ? (
+                      <StopCommandButton
+                        environmentId={props.environmentId}
+                        threadId={item.threadId}
+                        itemId={item.id}
+                      />
+                    ) : null}
+                  </>
                 );
                 return (
                   <BackgroundWorkBranchRow key={task.taskId} isLast={isLast}>

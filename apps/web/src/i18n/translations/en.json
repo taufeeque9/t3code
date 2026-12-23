@@ -4455,6 +4455,8 @@
   "23fefe40b683dceb": "Accessibility data",
   "6bf2a0fd092728b2": "Structured accessibility elements were included, but they have no readable names or values.",
   "2b3277dfb1df94a4": "The app or capture backend did not provide verified accessibility data.",
+  "ec8ccedd624be095": "Stop command",
+  "1e3aff6b165c7a6c": "Could not stop command",
   "89052811c1c99cf6": "idle",
   "912e2ec7f0916961": "pending",
   "ee09132fd00f7052": "running",
@@ -4487,6 +4489,7 @@
   "3ec95125ff90f5aa": ["Waiting · ", { "i": 1, "v": "v" }],
   "9c5f184018ed82ab": ["Running · ", { "i": 1, "v": "v" }],
   "58ac05b9fbce58ce": "Stopping...",
+  "2e6254ef1658c555": "Stop",
   "4bf9327818b58241": "Stop",
   "b39e709c216e32ce": ["This thread last ran on ", { "i": 1, "v": "v" }, ". Sending will continue on", " ", { "i": 2, "v": "v" }, "."],
   "baec24b57be07732": [

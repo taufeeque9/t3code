@@ -5157,9 +5157,13 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         )(function* (
           context: ActiveCodexTurnContext,
           item: Extract<CodexSchema.V2ThreadItem, { type: "commandExecution" }>,
+          userStopped = false,
         ) {
           const updatedAt = yield* DateTime.now;
-          const status = codexItemStatus(item.status);
+          const status =
+            userStopped && item.status === "failed"
+              ? { node: "interrupted" as const, turnItem: "interrupted" as const, completed: true }
+              : codexItemStatus(item.status);
           const completedAt = status.completed ? updatedAt : null;
           const nodeId = idAllocator.derive.nodeFromProviderItem({
             driver: CODEX_PROVIDER,
@@ -6968,7 +6972,11 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   return [true, updated] as const;
                 },
               );
-              const artifacts = yield* buildCommandExecutionArtifacts(context, payload.item);
+              const artifacts = yield* buildCommandExecutionArtifacts(
+                context,
+                payload.item,
+                userStopped,
+              );
               const item = payload.item;
               // Untracking can let an update close this dispatch fiber. Hand the wake to
               // the server queue before accepting an interruption.
@@ -10388,6 +10396,33 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           }) {
             const threadId = providerThread.nativeThreadRef?.nativeId;
             if (threadId != null) yield* applyServiceTier(threadId, modelSelection);
+          }),
+          stopCommand: Effect.fn("CodexAdapter.stopCommand")(function* ({ nativeItemId }) {
+            for (const [nativeTurnId, items] of yield* Ref.get(runningCommandItemsByTurn)) {
+              const item = items.get(nativeItemId);
+              if (item === undefined) continue;
+              const context =
+                (yield* Ref.get(activeTurns)).get(nativeTurnId) ??
+                (yield* Ref.get(settledTurns)).get(nativeTurnId);
+              if (context === undefined || item.processId === undefined) {
+                return yield* toProtocolError("Codex reported no process for this command.");
+              }
+              const nativeThreadId = yield* getNativeThreadId(context.providerThread);
+              yield* Ref.update(userStoppedCommandItemIds, (current) =>
+                new Set(current).add(nativeItemId),
+              );
+              return yield* terminateBackgroundTerminal(nativeThreadId, item.processId).pipe(
+                Effect.mapError((cause) =>
+                  toProtocolError("Codex did not stop the command.", cause),
+                ),
+                Effect.onError(() =>
+                  Ref.update(
+                    userStoppedCommandItemIds,
+                    (current) => new Set([...current].filter((id) => id !== nativeItemId)),
+                  ),
+                ),
+              );
+            }
           }),
           isThreadArchived: (providerThread) =>
             archivedThreads.has(providerThread.nativeThreadRef?.nativeId ?? ""),

@@ -1,0 +1,46 @@
+import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { T, useGT } from "gt-react";
+import { useState } from "react";
+
+import { orchestrationEnvironment } from "../../state/orchestration";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { InlineButton } from "../ui/button";
+import { toastManager } from "../ui/toast";
+
+/** Ends one command. The agent's turn and queued messages go on. */
+export function StopCommandButton({
+  environmentId,
+  threadId,
+  itemId,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly itemId: TurnItemId;
+}) {
+  const gt = useGT();
+  const allowed = useAtomValue(orchestrationEnvironment.stopCommand.permissionAtom(environmentId));
+  const stopCommand = useAtomCommand(orchestrationEnvironment.stopCommand);
+  const [stopping, setStopping] = useState(false);
+  if (!allowed) return null;
+  return (
+    <InlineButton
+      className="shrink-0"
+      aria-label={gt`Stop command`}
+      disabled={stopping}
+      onClick={(event) => {
+        event.stopPropagation();
+        setStopping(true);
+        void stopCommand({ environmentId, input: { threadId, itemId } }).then((result) => {
+          setStopping(false);
+          if (result._tag === "Failure") {
+            toastManager.add({ type: "error", title: gt`Could not stop command` });
+          }
+        });
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      {stopping ? <T>Stopping...</T> : <T context="verb, stops one running command">Stop</T>}
+    </InlineButton>
+  );
+}

@@ -176,6 +176,10 @@ Queued messages appear at the end of the thread (web/desktop) or above the compo
 
 If you stop the agent or the server restarts, queued messages pause in order. Click **Resume** in an empty composer (or send a new message) to continue. When the provider supports native continuation, **Resume** continues without sending a new prompt.
 
+## Stop one command
+
+When a command hangs, select **Stop** on its row in the thread (web and desktop, with Claude or Codex). Only that command ends: the agent carries on with its turn and queued messages still go out. Claude is told that you stopped the command. For commands left running in the background, open **Details** on the background work line and stop them one by one.
+
 ## Commands and skills
 
 Type `/` for commands or `$` for skills from the selected environment and provider.

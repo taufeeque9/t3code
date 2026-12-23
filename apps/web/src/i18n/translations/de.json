@@ -5114,6 +5114,8 @@
   "23fefe40b683dceb": "Barrierefreiheitsdaten",
   "6bf2a0fd092728b2": "Strukturierte Barrierefreiheitselemente wurden einbezogen, haben aber keine lesbaren Namen oder Werte.",
   "2b3277dfb1df94a4": "Die App oder das Aufnahme-Backend hat keine verifizierten Barrierefreiheitsdaten geliefert.",
+  "ec8ccedd624be095": "Befehl stoppen",
+  "1e3aff6b165c7a6c": "Befehl konnte nicht gestoppt werden",
   "89052811c1c99cf6": "inaktiv",
   "912e2ec7f0916961": "ausstehend",
   "ee09132fd00f7052": "läuft",
@@ -5146,6 +5148,7 @@
   "3ec95125ff90f5aa": ["Wartet · ", { "i": 1, "v": "v" }],
   "9c5f184018ed82ab": ["Läuft · ", { "i": 1, "v": "v" }],
   "58ac05b9fbce58ce": "Wird gestoppt...",
+  "2e6254ef1658c555": "Stoppen",
   "4bf9327818b58241": "Stoppen",
   "b39e709c216e32ce": ["Dieser Thread lief zuletzt auf ", { "i": 1, "v": "v" }, ". Beim Senden geht es auf", " ", { "i": 2, "v": "v" }, " weiter."],
   "baec24b57be07732": [

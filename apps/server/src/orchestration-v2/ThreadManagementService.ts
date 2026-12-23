@@ -19,6 +19,8 @@ import {
   isOrchestrationV2WorkActive,
   MessageId,
   type OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2StopCommandError,
+  type OrchestrationV2StopCommandInput,
   OrchestrationV2StopWorkflowError,
   type OrchestrationV2StopWorkflowInput,
   OrchestrationV2ForceStopThreadError,
@@ -609,6 +611,10 @@ export interface ThreadManagementServiceShape {
   readonly stopWorkflow: (
     input: OrchestrationV2StopWorkflowInput,
   ) => Effect.Effect<void, OrchestrationV2StopWorkflowError>;
+  /** Ends one command of the thread's agent and leaves its turn and queued messages alone. */
+  readonly stopCommand: (
+    input: OrchestrationV2StopCommandInput,
+  ) => Effect.Effect<void, OrchestrationV2StopCommandError>;
   /**
    * Kills the thread's agent for a provider that no longer responds, then ends
    * its turn as interrupted. Never kills a process other working threads share.
@@ -2195,6 +2201,46 @@ const make = Effect.gen(function* () {
     (effect, input) => effect.pipe((effect) => threadDispatch.withLock(input.threadId, effect)),
   );
 
+  const stopCommand: ThreadManagementServiceShape["stopCommand"] = Effect.fn(
+    "ThreadManagementService.stopCommand",
+  )(function* (input) {
+    const failure = (reason: OrchestrationV2StopCommandError["reason"], cause?: unknown) =>
+      new OrchestrationV2StopCommandError({
+        ...input,
+        reason,
+        ...(cause === undefined ? {} : { cause }),
+      });
+    const unavailable = (cause: unknown) => failure("unavailable", cause);
+    const item = yield* orchestrator.getTurnItem(input).pipe(Effect.mapError(unavailable));
+    const nativeItemId = item?.nativeItemRef?.nativeId;
+    if (nativeItemId == null) return yield* failure("unavailable");
+
+    // A native subagent can run inside its parent's session, so its own thread may have none.
+    let threadId: ThreadId | null = input.threadId;
+    while (threadId !== null) {
+      const { thread, providerThreads }: ProjectionRecords<"providerThreads"> = yield* orchestrator
+        .getThreadRecords(threadId, ["providerThreads"])
+        .pipe(Effect.mapError(unavailable));
+      const providerThread =
+        providerThreads.find((candidate) => candidate.id === item?.providerThreadId) ??
+        providerThreads.find((candidate) => candidate.id === thread.activeProviderThreadId);
+      if (providerThread?.providerSessionId != null) {
+        const runtime = yield* sessions
+          .get(providerThread.providerSessionId)
+          .pipe(Effect.mapError(unavailable));
+        if (Option.isNone(runtime)) return yield* failure("unavailable");
+        if (runtime.value.stopCommand === undefined) return yield* failure("unsupported");
+        return yield* runtime.value.stopCommand({ providerThread, nativeItemId }).pipe(
+          Effect.timeout("15 seconds"),
+          Effect.mapError((cause) => failure("stop-failed", cause)),
+        );
+      }
+      threadId =
+        thread.lineage.relationshipToParent === "subagent" ? thread.lineage.parentThreadId : null;
+    }
+    return yield* failure("unavailable");
+  });
+
   const awaitBackgroundTasks: ThreadManagementServiceShape["awaitBackgroundTasks"] = Effect.fn(
     "ThreadManagementService.awaitBackgroundTasks",
   )(function* (input) {
@@ -2546,6 +2592,7 @@ const make = Effect.gen(function* () {
     interruptThread,
     stopDelegatedTasks,
     stopWorkflow,
+    stopCommand,
     forceStopThread,
     awaitBackgroundTasks,
     getThreadEventSequence: orchestrator.getThreadEventSequence,

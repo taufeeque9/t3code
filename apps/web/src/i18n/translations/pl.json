@@ -5452,6 +5452,8 @@
   "23fefe40b683dceb": "Dane dostępności",
   "6bf2a0fd092728b2": "Uwzględniono ustrukturyzowane elementy dostępności, ale nie mają one czytelnych nazw ani wartości.",
   "2b3277dfb1df94a4": "Aplikacja lub backend przechwytywania nie udostępnił zweryfikowanych danych dostępności.",
+  "ec8ccedd624be095": "Zatrzymaj polecenie",
+  "1e3aff6b165c7a6c": "Nie udało się zatrzymać polecenia",
   "89052811c1c99cf6": "bezczynne",
   "912e2ec7f0916961": "w kolejce",
   "ee09132fd00f7052": "w toku",
@@ -5484,6 +5486,7 @@
   "3ec95125ff90f5aa": ["Oczekiwanie · ", { "i": 1, "v": "v" }],
   "9c5f184018ed82ab": ["W toku · ", { "i": 1, "v": "v" }],
   "58ac05b9fbce58ce": "Zatrzymywanie...",
+  "2e6254ef1658c555": "Zatrzymaj",
   "4bf9327818b58241": "Zatrzymaj",
   "b39e709c216e32ce": ["Ten wątek ostatnio działał na ", { "i": 1, "v": "v" }, ". Wysyłanie będzie kontynuowane na", " ", { "i": 2, "v": "v" }, "."],
   "baec24b57be07732": [

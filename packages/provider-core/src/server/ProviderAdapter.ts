@@ -1018,6 +1018,14 @@ export interface ProviderAdapterSessionRuntime {
     readonly taskId: string;
   }) => Effect.Effect<void, ProviderAdapterError>;
   /**
+   * Ends one command, in the foreground or background, while the turn goes on. `nativeItemId` is
+   * the native id of its turn item. Succeeds when the command has already ended.
+   */
+  readonly stopCommand?: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly nativeItemId: string;
+  }) => Effect.Effect<void, ProviderAdapterError>;
+  /**
    * Marks or unmarks background tasks the agent will resume from, using the ids the agent saw.
    * Ids not running on this provider thread come back unmatched and change nothing. Each mark
    * replaces the last, so `needsUserAction` is set only while `awaited` is, and a plain mark clears it.

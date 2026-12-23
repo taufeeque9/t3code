@@ -491,6 +491,7 @@ const CLAUDE_SUBAGENT_TRANSCRIPT_LOCATE_ATTEMPTS = 10;
 // Claude Code can take about three seconds to register a shell as a movable task.
 const STEER_TOOL_GRACE_MS = 3_000;
 const STEER_MOVE_RETRY_WINDOW = "15 seconds";
+const COMMAND_TASK_REGISTRATION_WINDOW = "8 seconds";
 // How long a Stop waits for the CLI to exit before the user is offered Force stop.
 const CLAUDE_STOP_CONFIRM_TIMEOUT_MS = 10_000;
 // A wake turn waits at most this long for the CLI to apply a changed model selection.
@@ -2873,6 +2874,9 @@ Text you write before a tool call may reach the user only as a one-line summary.
 // Claude reads a CLAUDE.md that names a missing browser CLI as the user asking for it, and installs it.
 const CLAUDE_BROWSER_INSTRUCTIONS = `${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()} A browser tool that project docs name but that is not installed is no reason to switch: use preview, and do not install it.`;
 
+const CLAUDE_USER_STOPPED_COMMAND_NOTE =
+  "The user stopped this command. It did not fail or time out. Carry on without running it again.";
+
 // Native subagents start from their task, not this session's system prompt.
 const subagentInstructions =
   (additionalContext: string): HookCallback =>
@@ -2914,6 +2918,7 @@ export function makeClaudeQueryOptions(input: {
   readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
   readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
   readonly onStop?: HookCallback;
+  readonly onToolFailure?: HookCallback;
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
@@ -3094,7 +3099,10 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(deviceInstructions ||
+    browserInstructions ||
+    input.onStop !== undefined ||
+    input.onToolFailure !== undefined
       ? {
           hooks: {
             ...(deviceInstructions || browserInstructions
@@ -3116,6 +3124,9 @@ export function makeClaudeQueryOptions(input: {
                 }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
+            ...(input.onToolFailure === undefined
+              ? {}
+              : { PostToolUseFailure: [{ hooks: [input.onToolFailure] }] }),
           },
         }
       : {}),
@@ -6324,6 +6335,7 @@ interface ActiveClaudeToolCall {
   readonly presentation?: ClaudeToolPresentation;
   readonly streamed?: boolean;
   backgrounded?: boolean;
+  stoppedByUser?: boolean;
 }
 
 interface ClaudeSubagentProjectionTarget {
@@ -10436,6 +10448,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
 
         const findToolCall = (context: ActiveClaudeTurnContext, nativeItemId: string) =>
           context.toolCalls.get(nativeItemId) ?? subagentToolCalls.get(nativeItemId);
+        const unsettledToolCall = (nativeItemId: string) =>
+          Effect.map(Ref.get(activeTurn), (context) =>
+            context === null
+              ? subagentToolCalls.get(nativeItemId)
+              : findToolCall(context, nativeItemId),
+          );
         const toolCallsFor = (context: ActiveClaudeTurnContext, toolCall: ActiveClaudeToolCall) =>
           toolCall.runId === null ? subagentToolCalls : context.toolCalls;
 
@@ -10789,6 +10807,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           // that happens to arrive after the turn was interrupted.
           const stopped =
             input.stopped === true ||
+            toolCall.stoppedByUser === true ||
             (toolNonExecutionKind === "user-rejected" &&
               input.context !== null &&
               (yield* Ref.get(interruptedTurns)).has(input.context.providerTurnId));
@@ -16092,6 +16111,22 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ),
           );
 
+        // The killed command's result says only "[killed]", which reads as a crash.
+        const reportUserStoppedCommand: HookCallback = (hookInput) =>
+          runPromise(
+            Effect.gen(function* () {
+              if (hookInput.hook_event_name !== "PostToolUseFailure") return {};
+              const toolCall = yield* unsettledToolCall(hookInput.tool_use_id);
+              if (toolCall?.stoppedByUser !== true) return {};
+              return {
+                hookSpecificOutput: {
+                  hookEventName: "PostToolUseFailure" as const,
+                  additionalContext: CLAUDE_USER_STOPPED_COMMAND_NOTE,
+                },
+              };
+            }),
+          );
+
         const openQuery = Effect.fnUntraced(function* (
           turnInput: ProviderAdapter.ProviderAdapterTurnInput,
           nativeThreadId: string,
@@ -16450,6 +16485,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             onUserDialog,
             onElicitation,
             onStop,
+            onToolFailure: reportUserStoppedCommand,
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
@@ -18657,6 +18693,64 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               ),
             );
             stop.accepted = true;
+          }),
+          stopCommand: Effect.fn("ClaudeAdapter.stopCommand")(function* ({
+            providerThread,
+            nativeItemId,
+          }) {
+            const liveQuery = yield* liveQueryForThread(providerThread);
+            const taskIdOf = Effect.map(
+              Ref.get(toolUseIdsByTaskId),
+              (current) => [...current].find(([, toolUseId]) => toolUseId === nativeItemId)?.[0],
+            );
+            // Claude registers a foreground command as a task only once it has run a few seconds.
+            const task = yield* Effect.all({
+              taskId: taskIdOf,
+              toolCall: unsettledToolCall(nativeItemId),
+            }).pipe(
+              Effect.repeat({
+                schedule: Schedule.spaced("250 millis"),
+                while: ({ taskId, toolCall }) => taskId === undefined && toolCall !== undefined,
+              }),
+              Effect.timeoutOption(COMMAND_TASK_REGISTRATION_WINDOW),
+            );
+            if (Option.isNone(task)) {
+              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                driver: CLAUDE_PROVIDER,
+                detail: "Claude has not started this command",
+              });
+            }
+            const { taskId, toolCall } = task.value;
+            if (taskId === undefined) return;
+            // Set before the request: the command's result can arrive ahead of the reply.
+            if (toolCall !== undefined) toolCall.stoppedByUser = true;
+            // Claude tells the agent about a stopped background task with the next prompt instead
+            // of waking it, so the thread must not wait for a wake.
+            const owedWake = yield* isWakeEligibleOpaqueBackgroundTaskOnNativeThread(
+              liveQuery.nativeThreadId,
+              taskId,
+            );
+            yield* clearTaskIdFromNativeThreadSet(
+              wakeEligibleBackgroundTasksByNativeThread,
+              liveQuery.nativeThreadId,
+              taskId,
+            );
+            yield* liveQuery.query.stopTask(taskId).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProviderAdapter.ProviderAdapterProtocolError({
+                    driver: CLAUDE_PROVIDER,
+                    detail: "Command stop request failed",
+                    cause,
+                  }),
+              ),
+              Effect.onError(() => {
+                if (toolCall !== undefined) toolCall.stoppedByUser = false;
+                return owedWake
+                  ? markWakeEligibleOpaqueBackgroundTasks(liveQuery.nativeThreadId, [taskId])
+                  : Effect.void;
+              }),
+            );
           }),
           awaitBackgroundTasks: Effect.fn("ClaudeAdapter.awaitBackgroundTasks")(
             function* ({ providerThread, taskIds, awaited, needsUserAction }) {

@@ -4949,6 +4949,8 @@
   "23fefe40b683dceb": "Datos de accesibilidad",
   "6bf2a0fd092728b2": "Se incluyeron elementos de accesibilidad estructurados, pero no tienen nombres ni valores legibles.",
   "2b3277dfb1df94a4": "La app o el backend de captura no proporcionó datos de accesibilidad verificados.",
+  "ec8ccedd624be095": "Detener comando",
+  "1e3aff6b165c7a6c": "No se pudo detener el comando",
   "89052811c1c99cf6": "inactivo",
   "912e2ec7f0916961": "pendiente",
   "ee09132fd00f7052": "en ejecución",
@@ -4981,6 +4983,7 @@
   "3ec95125ff90f5aa": ["Esperando · ", { "i": 1, "v": "v" }],
   "9c5f184018ed82ab": ["Ejecutando · ", { "i": 1, "v": "v" }],
   "58ac05b9fbce58ce": "Deteniendo...",
+  "2e6254ef1658c555": "Detener",
   "4bf9327818b58241": "Detener",
   "b39e709c216e32ce": ["Este hilo se ejecutó por última vez en ", { "i": 1, "v": "v" }, ". Al enviar continuará en", " ", { "i": 2, "v": "v" }, "."],
   "baec24b57be07732": [

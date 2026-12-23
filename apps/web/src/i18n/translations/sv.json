@@ -4707,6 +4707,8 @@
   "23fefe40b683dceb": "Tillgänglighetsdata",
   "6bf2a0fd092728b2": "Strukturerade tillgänglighetselement inkluderades, men de har inga läsbara namn eller värden.",
   "2b3277dfb1df94a4": "Appen eller inspelningsbackenden tillhandahöll ingen verifierad tillgänglighetsdata.",
+  "ec8ccedd624be095": "Stoppa kommandot",
+  "1e3aff6b165c7a6c": "Det gick inte att stoppa kommandot",
   "89052811c1c99cf6": "inaktiv",
   "912e2ec7f0916961": "väntande",
   "ee09132fd00f7052": "körs",
@@ -4739,6 +4741,7 @@
   "3ec95125ff90f5aa": ["Väntar · ", { "i": 1, "v": "v" }],
   "9c5f184018ed82ab": ["Körs · ", { "i": 1, "v": "v" }],
   "58ac05b9fbce58ce": "Stoppar...",
+  "2e6254ef1658c555": "Stoppa",
   "4bf9327818b58241": "Stoppa",
   "b39e709c216e32ce": ["Den här tråden kördes senast på ", { "i": 1, "v": "v" }, ". Om du skickar fortsätter det på", " ", { "i": 2, "v": "v" }, "."],
   "baec24b57be07732": [

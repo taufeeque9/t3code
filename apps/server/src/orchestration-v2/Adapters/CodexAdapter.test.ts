@@ -5754,6 +5754,81 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  it.effect.each(["foreground", "background"] as const)(
+    "stops one %s command without interrupting the turn or waking the agent",
+    (mode) =>
+      Effect.gen(function* () {
+        const { harness, thread, controller, nativeThreadId, continuationRequests } =
+          yield* openCodexHarness({
+            scenario: `codex-stop-command-${mode}`,
+            client: {
+              onTurnStart: ({ threadId, turnId, controller }) =>
+                Effect.gen(function* () {
+                  yield* controller.emitCommand({
+                    threadId,
+                    turnId,
+                    id: "stuck-cmd",
+                    command: BG_COMMAND,
+                    processId: "4242",
+                    status: "inProgress",
+                  });
+                  if (mode === "background") {
+                    yield* controller.completeTurn({ threadId, turnId, status: "completed" });
+                  }
+                }),
+              onRequest: (method, _params, _ctrl, fallback) =>
+                method === "thread/backgroundTerminals/list"
+                  ? Effect.succeed({ data: [{ processId: "4242" }], nextCursor: null })
+                  : method === "thread/backgroundTerminals/terminate"
+                    ? Effect.succeed({ terminated: true })
+                    : fallback(),
+            },
+          });
+        const turn = yield* thread.startTurn("Run it.");
+        yield* harness.awaitEventOf(
+          "turn_item.updated",
+          (e) => e.turnItem.type === "command_execution" && e.turnItem.status === "running",
+        );
+        if (mode === "background") yield* turn.awaitTerminal();
+
+        yield* harness.session.stopCommand!({
+          providerThread: thread.currentProviderThread(),
+          nativeItemId: "stuck-cmd",
+        });
+        const requests = controller.requests();
+        assert.deepEqual(
+          requests
+            .filter((r) => r.method === "thread/backgroundTerminals/terminate")
+            .map((r) => r.params),
+          [{ threadId: nativeThreadId(), processId: "4242" }],
+        );
+        assert.isFalse(requests.some((r) => r.method === "turn/interrupt"));
+
+        yield* controller.emitCommand({
+          threadId: nativeThreadId(),
+          turnId: "fake-codex-turn-1",
+          id: "stuck-cmd",
+          command: BG_COMMAND,
+          processId: "4242",
+          status: "failed",
+        });
+        yield* harness.awaitEventOf(
+          "turn_item.updated",
+          (e) => e.turnItem.type === "command_execution" && e.turnItem.status === "interrupted",
+        );
+        if (mode === "foreground") {
+          assert.isEmpty(harness.terminals());
+          yield* controller.completeTurn({
+            threadId: nativeThreadId(),
+            turnId: "fake-codex-turn-1",
+            status: "completed",
+          });
+          assert.equal((yield* turn.awaitTerminal()).status, "completed");
+        }
+        assert.isEmpty(continuationRequests);
+      }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   // regression: #37290 process exit with a running background command must fail the event stream
   it.effect(
     "fails the session event stream when Codex exits with a background command running",

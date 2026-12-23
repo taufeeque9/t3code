@@ -4543,6 +4543,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getResearchHubLinks: "orchestration.getResearchHubLinks",
   getResearchHubFileLink: "orchestration.getResearchHubFileLink",
   stopWorkflow: "orchestration.stopWorkflow",
+  stopCommand: "orchestration.stopCommand",
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
   launchThread: "orchestration.launchThread",
@@ -5108,6 +5109,34 @@ export class OrchestrationV2StopWorkflowError extends Schema.TaggedError<Orchest
   }
 }
 
+export const OrchestrationV2StopCommandInput = Schema.Struct({
+  threadId: ThreadId,
+  /** The turn item of the command or monitor. */
+  itemId: TurnItemId,
+});
+export type OrchestrationV2StopCommandInput = typeof OrchestrationV2StopCommandInput.Type;
+
+export class OrchestrationV2StopCommandError extends Schema.TaggedError<OrchestrationV2StopCommandError>()(
+  "OrchestrationV2StopCommandError",
+  {
+    threadId: ThreadId,
+    itemId: TurnItemId,
+    reason: Schema.Literals(["unsupported", "unavailable", "stop-failed"]),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    switch (this.reason) {
+      case "unsupported":
+        return "This provider cannot stop a single command.";
+      case "unavailable":
+        return "This command has no live provider session.";
+      case "stop-failed":
+        return "Failed to stop the command.";
+    }
+  }
+}
+
 export const OrchestrationV2ForceStopThreadInput = Schema.Struct({
   threadId: ThreadId,
   /** The run the user saw ignore Stop; Force stop refuses once a newer run has started. */
@@ -5460,6 +5489,10 @@ export const OrchestrationV2RpcSchemas = {
   },
   stopWorkflow: {
     input: OrchestrationV2StopWorkflowInput,
+    output: Schema.Void,
+  },
+  stopCommand: {
+    input: OrchestrationV2StopCommandInput,
     output: Schema.Void,
   },
   forceStopThread: {

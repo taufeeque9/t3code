@@ -27,6 +27,7 @@ import {
 } from "@t3tools/client-runtime/work-log/presentation";
 import { t3ToolResultIndicatesFailure } from "@t3tools/client-runtime/t3ToolSummary";
 import {
+  canStopCommand,
   threadActionReference,
   threadReadTarget,
   turnItemDetailRevision,
@@ -72,6 +73,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import type { MessageResolver } from "~/i18n/messages";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
+import { StopCommandButton } from "./StopCommandButton";
 import { FetchedToolOutput, TurnItemDetailStatus, V2ItemInspector } from "./V2ItemInspector";
 import { ThreadNameLink } from "./ThreadNameLink";
 import { SubagentNotificationLink } from "./V2LifecycleRow";
@@ -868,6 +870,13 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               createdAt={workEntry.createdAt}
               timestampFormat={timestampFormat}
               className="leading-6"
+            />
+          ) : null}
+          {workEntry.projectedItem && canStopCommand(item) ? (
+            <StopCommandButton
+              environmentId={ctx.activeThreadEnvironmentId}
+              threadId={workEntry.projectedItem.sourceThreadId}
+              itemId={workEntry.projectedItem.sourceItemId}
             />
           ) : null}
           {createdThread ? (
