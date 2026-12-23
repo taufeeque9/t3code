@@ -1,10 +1,12 @@
 import type {
   AssetResource,
   OrchestrationV2FileSearchResult,
+  OrchestrationV2PendingBackgroundTask,
+  OrchestrationV2ProjectedTurnItem,
   OrchestrationV2ThreadReference,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type TurnItemId } from "@t3tools/contracts";
 import { commandItemOutput } from "@t3tools/shared/commandOutput";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
@@ -28,19 +30,40 @@ const MAX_TEXT_BLOCK_DEPTH = 4;
 
 const COMMAND_STOP_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent", "codex"]);
 
-/** Whether the item's provider can end one command and leave the turn running. */
-export function providerStopsCommands(
-  item: Pick<OrchestrationV2TurnItem, "nativeItemRef">,
-): boolean {
+function providerStopsCommands(item: Pick<OrchestrationV2TurnItem, "nativeItemRef">): boolean {
   return item.nativeItemRef != null && COMMAND_STOP_DRIVERS.has(item.nativeItemRef.driver);
 }
 
-export function canStopCommand(
-  item: Pick<OrchestrationV2TurnItem, "type" | "status" | "nativeItemRef"> | undefined,
-): boolean {
-  return (
-    item?.type === "command_execution" && item.status === "running" && providerStopsCommands(item)
-  );
+export interface CommandStopTarget {
+  readonly threadId: ThreadId;
+  readonly itemId: TurnItemId;
+}
+
+/** The command a running row can stop. A fork's inherited row is still its source thread's command. */
+export function commandStopTarget(
+  projected: OrchestrationV2ProjectedTurnItem | undefined,
+): CommandStopTarget | null {
+  if (projected === undefined || projected.visibility === "inherited") return null;
+  const { item } = projected;
+  return item.type === "command_execution" &&
+    item.status === "running" &&
+    providerStopsCommands(item)
+    ? { threadId: item.threadId, itemId: item.id }
+    : null;
+}
+
+export function backgroundCommandStopTarget(
+  task: OrchestrationV2PendingBackgroundTask,
+  item: Pick<OrchestrationV2TurnItem, "id" | "threadId" | "nativeItemRef"> | undefined,
+): CommandStopTarget | null {
+  if (task.kind !== "command" && task.kind !== "monitor") return null;
+  // Claude names the launching item itself, which can be a subagent's or older than the loaded rows.
+  if (task.sourceThreadId !== undefined && task.itemId !== undefined) {
+    return { threadId: task.sourceThreadId, itemId: task.itemId };
+  }
+  return item !== undefined && providerStopsCommands(item)
+    ? { threadId: item.threadId, itemId: item.id }
+    : null;
 }
 
 export function threadReadTarget(

@@ -10767,6 +10767,8 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
         nativeItemId: "toolu-stop",
       });
       assert.deepEqual(h.claude.stoppedTaskIds(), ["stop"]);
+      // A roster sent before the stop took effect still lists the task.
+      yield* h.claude.emitAndWait(F.bgTasksChanged([listed("stop"), listed("keep")]));
       yield* h.claude.emitAndWait(
         F.taskNotification({
           taskId: "stop",

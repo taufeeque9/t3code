@@ -1,4 +1,5 @@
-import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import type { CommandStopTarget } from "@t3tools/client-runtime/work-log/item-detail";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
@@ -11,12 +12,10 @@ import { toastManager } from "../ui/toast";
 /** Ends one command. The agent's turn and queued messages go on. */
 export function StopCommandButton({
   environmentId,
-  threadId,
-  itemId,
+  target,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-  readonly itemId: TurnItemId;
+  readonly target: CommandStopTarget;
 }) {
   const gt = useGT();
   const allowed = useAtomValue(orchestrationEnvironment.stopCommand.permissionAtom(environmentId));
@@ -31,7 +30,7 @@ export function StopCommandButton({
       onClick={(event) => {
         event.stopPropagation();
         setStopping(true);
-        void stopCommand({ environmentId, input: { threadId, itemId } }).then((result) => {
+        void stopCommand({ environmentId, input: target }).then((result) => {
           setStopping(false);
           if (result._tag === "Failure") {
             toastManager.add({ type: "error", title: gt`Could not stop command` });

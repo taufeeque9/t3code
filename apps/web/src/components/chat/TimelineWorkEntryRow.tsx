@@ -27,7 +27,7 @@ import {
 } from "@t3tools/client-runtime/work-log/presentation";
 import { t3ToolResultIndicatesFailure } from "@t3tools/client-runtime/t3ToolSummary";
 import {
-  canStopCommand,
+  commandStopTarget,
   threadActionReference,
   threadReadTarget,
   turnItemDetailRevision,
@@ -719,6 +719,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const accessibleDisplayText = showFailedIndicator
     ? gt`${{ label: accessiblePreview }}, tool call failed`
     : accessiblePreview;
+  const stopTarget = commandStopTarget(workEntry.projectedItem);
   const threadLink = (reference: OrchestrationV2ThreadReference) => (
     <ThreadNameLink
       key={`${reference.environmentId ?? ""}:${reference.threadId}`}
@@ -872,12 +873,8 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               className="leading-6"
             />
           ) : null}
-          {workEntry.projectedItem && canStopCommand(item) ? (
-            <StopCommandButton
-              environmentId={ctx.activeThreadEnvironmentId}
-              threadId={workEntry.projectedItem.sourceThreadId}
-              itemId={workEntry.projectedItem.sourceItemId}
-            />
+          {stopTarget ? (
+            <StopCommandButton environmentId={ctx.activeThreadEnvironmentId} target={stopTarget} />
           ) : null}
           {createdThread ? (
             <button

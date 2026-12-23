@@ -7359,6 +7359,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         const wakeEligibleBackgroundTasksByNativeThread = yield* Ref.make(
           new Map<string, Set<string>>(),
         );
+        // Claude tells the agent about a task the user stopped with the next prompt instead of
+        // waking it, so a late roster that still lists the task must not make its wake owed again.
+        const userStoppedTaskIds = new Set<string>();
         // Claude folds a notice into the running turn only between tool rounds; one that arrives
         // after the last round reaches the model in a wake turn Claude starts after `result`.
         // When that turn ends its tasks become wake-eligible again until a later turn carries them.
@@ -8341,7 +8344,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           addTaskIdsToNativeThreadSet(
             wakeEligibleBackgroundTasksByNativeThread,
             nativeThreadId,
-            taskIds,
+            taskIds.filter((taskId) => !userStoppedTaskIds.has(taskId)),
           );
 
         const consumeWakeEligibilityForBufferedNotification =
@@ -18699,10 +18702,20 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             nativeItemId,
           }) {
             const liveQuery = yield* liveQueryForThread(providerThread);
-            const taskIdOf = Effect.map(
-              Ref.get(toolUseIdsByTaskId),
-              (current) => [...current].find(([, toolUseId]) => toolUseId === nativeItemId)?.[0],
-            );
+            const taskIdOf = Effect.gen(function* () {
+              const background = [
+                ...rosterForNativeThread(
+                  yield* Ref.get(pendingBackgroundTasksByNativeThread),
+                  liveQuery.nativeThreadId,
+                ).values(),
+              ].find((task) => task.nativeItemId === nativeItemId);
+              return (
+                background?.taskId ??
+                [...(yield* Ref.get(toolUseIdsByTaskId))].find(
+                  ([, toolUseId]) => toolUseId === nativeItemId,
+                )?.[0]
+              );
+            });
             // Claude registers a foreground command as a task only once it has run a few seconds.
             const task = yield* Effect.all({
               taskId: taskIdOf,
@@ -18721,11 +18734,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               });
             }
             const { taskId, toolCall } = task.value;
-            if (taskId === undefined) return;
+            // A second Stop must not undo the first one's marks when Claude rejects it.
+            if (taskId === undefined || userStoppedTaskIds.has(taskId)) return;
             // Set before the request: the command's result can arrive ahead of the reply.
             if (toolCall !== undefined) toolCall.stoppedByUser = true;
-            // Claude tells the agent about a stopped background task with the next prompt instead
-            // of waking it, so the thread must not wait for a wake.
+            userStoppedTaskIds.add(taskId);
             const owedWake = yield* isWakeEligibleOpaqueBackgroundTaskOnNativeThread(
               liveQuery.nativeThreadId,
               taskId,
@@ -18746,6 +18759,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               ),
               Effect.onError(() => {
                 if (toolCall !== undefined) toolCall.stoppedByUser = false;
+                userStoppedTaskIds.delete(taskId);
                 return owedWake
                   ? markWakeEligibleOpaqueBackgroundTasks(liveQuery.nativeThreadId, [taskId])
                   : Effect.void;

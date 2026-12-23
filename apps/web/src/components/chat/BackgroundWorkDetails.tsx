@@ -1,7 +1,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
-import { providerStopsCommands } from "@t3tools/client-runtime/work-log/item-detail";
+import { backgroundCommandStopTarget } from "@t3tools/client-runtime/work-log/item-detail";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
@@ -325,10 +325,7 @@ function BackgroundWorkDetailsContent(
               {other.map(({ task, title, command, commandAsTitle, outputItemId, item }, index) => {
                 const isLast = index === other.length - 1 && watches.length === 0;
                 const waiting = item?.status === "waiting" || backgroundWorkHoldsCompletion([task]);
-                const stoppable =
-                  (task.kind === "command" || task.kind === "monitor") &&
-                  item !== undefined &&
-                  providerStopsCommands(item);
+                const stopTarget = backgroundCommandStopTarget(task, item);
                 const status = (
                   <>
                     <BackgroundWorkStatus
@@ -348,12 +345,8 @@ function BackgroundWorkDetailsContent(
                           : null
                       }
                     />
-                    {stoppable ? (
-                      <StopCommandButton
-                        environmentId={props.environmentId}
-                        threadId={item.threadId}
-                        itemId={item.id}
-                      />
+                    {stopTarget ? (
+                      <StopCommandButton environmentId={props.environmentId} target={stopTarget} />
                     ) : null}
                   </>
                 );
