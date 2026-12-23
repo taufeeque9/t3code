@@ -310,9 +310,11 @@ code without the fork's checks.
 ### Chat: stop one command
 
 Upstream's Stop ends the whole turn, pauses the queue and ends all background work. Its
-only narrower stop is for Claude workflows. The fork adds a **Stop** on each running
-command row and on each command or monitor in the background work details, which ends
-that command and leaves the turn and the queue alone.
+narrower stops cover a subagent, a Claude workflow and an agent's dev server, not a
+command the agent waits on. The fork adds a **Stop** on each running command row and on
+each command or monitor in the background work details, which ends that command and
+leaves the turn and the queue alone. Details therefore stays offered for a single
+command, where upstream hides it as a repeat of the line.
 
 - Contracts and RPC: `orchestration.stopCommand`, beside upstream's `stopWorkflow` in
   every list that names it. `ThreadManagementService.stopCommand` finds the session that

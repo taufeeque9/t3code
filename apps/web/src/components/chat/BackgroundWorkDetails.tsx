@@ -194,11 +194,13 @@ export function BackgroundWorkDetailsTrigger(props: BackgroundWorkCommonProps) {
     gt,
   );
   const [only] = props.tasks.length === 1 ? sections : [];
+  // The line's own Stop ends the agent's whole process; Details holds the one for this command.
+  const stopsAlone = !!only && backgroundCommandStopTarget(only.task, only.item) !== null;
   const [outputSeenFor, setOutputSeenFor] = useState<TurnItemId | null>(null);
   // Only the output says whether a running command has printed anything, so watch it until the
   // first text arrives, then stop. A silent command sends nothing after the first frame.
   const probedItemId =
-    !open && only && !only.addsToLine && only.outputItemId !== outputSeenFor
+    !open && only && !stopsAlone && !only.addsToLine && only.outputItemId !== outputSeenFor
       ? only.outputItemId
       : undefined;
   const probe = useEnvironmentQuery<CommandOutputView, unknown>(
@@ -216,7 +218,10 @@ export function BackgroundWorkDetailsTrigger(props: BackgroundWorkCommonProps) {
     setOutputSeenFor(probedItemId);
   }
   const repeatsLine =
-    !!only && !only.addsToLine && (!only.outputItemId || only.outputItemId !== outputSeenFor);
+    !!only &&
+    !stopsAlone &&
+    !only.addsToLine &&
+    (!only.outputItemId || only.outputItemId !== outputSeenFor);
   return (
     <InlineButton
       aria-expanded={open}

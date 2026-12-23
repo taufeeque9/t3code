@@ -18734,7 +18734,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               });
             }
             const { taskId, toolCall } = task.value;
-            // A second Stop must not undo the first one's marks when Claude rejects it.
+            // A repeat that fails must not undo the marks of the Stop Claude accepted.
             if (taskId === undefined || userStoppedTaskIds.has(taskId)) return;
             // Set before the request: the command's result can arrive ahead of the reply.
             if (toolCall !== undefined) toolCall.stoppedByUser = true;

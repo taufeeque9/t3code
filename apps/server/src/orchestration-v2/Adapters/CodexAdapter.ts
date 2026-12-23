@@ -10401,8 +10401,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             for (const [nativeTurnId, items] of yield* Ref.get(runningCommandItemsByTurn)) {
               const item = items.get(nativeItemId);
               if (item === undefined) continue;
-              // A second Stop must not undo the first one's mark when Codex rejects it.
-              if ((yield* Ref.get(userStoppedCommandItemIds)).has(nativeItemId)) return;
               const context =
                 (yield* Ref.get(activeTurns)).get(nativeTurnId) ??
                 (yield* Ref.get(settledTurns)).get(nativeTurnId);
@@ -10410,6 +10408,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 return yield* toProtocolError("Codex reported no process for this command.");
               }
               const nativeThreadId = yield* getNativeThreadId(context.providerThread);
+              // A repeat must not undo an earlier Stop's mark when Codex rejects it.
+              const alreadyMarked = (yield* Ref.get(userStoppedCommandItemIds)).has(nativeItemId);
               yield* Ref.update(userStoppedCommandItemIds, (current) =>
                 new Set(current).add(nativeItemId),
               );
@@ -10418,10 +10418,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   toProtocolError("Codex did not stop the command.", cause),
                 ),
                 Effect.onError(() =>
-                  Ref.update(
-                    userStoppedCommandItemIds,
-                    (current) => new Set([...current].filter((id) => id !== nativeItemId)),
-                  ),
+                  alreadyMarked
+                    ? Effect.void
+                    : Ref.update(
+                        userStoppedCommandItemIds,
+                        (current) => new Set([...current].filter((id) => id !== nativeItemId)),
+                      ),
                 ),
               );
             }
