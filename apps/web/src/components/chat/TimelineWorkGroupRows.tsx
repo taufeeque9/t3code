@@ -799,11 +799,13 @@ export function LiveWorkEntryTimelineRow({
   return (
     <div className="flex items-end gap-1.5 text-sm leading-6">
       <div className="min-w-0 flex-1">{activity}</div>
-      <StopCommandButton
-        environmentId={ctx.activeThreadEnvironmentId}
-        threadId={projected.sourceThreadId}
-        itemId={projected.sourceItemId}
-      />
+      <div className="shrink-0 pb-0.5">
+        <StopCommandButton
+          environmentId={ctx.activeThreadEnvironmentId}
+          threadId={projected.sourceThreadId}
+          itemId={projected.sourceItemId}
+        />
+      </div>
     </div>
   );
 }
