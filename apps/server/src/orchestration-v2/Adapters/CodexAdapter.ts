@@ -7510,7 +7510,11 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             }
             // T3's Full access policy is granular, under which Codex still asks before commands it
             // deems dangerous. Full access accepts every command ask, managed-network ones included.
-            if (context.input.runtimePolicy.runtimeMode === "full-access") {
+            if (
+              context.input.runtimePolicy.runtimeMode === "full-access" &&
+              context.input.runtimePolicy.approvalPolicy === undefined &&
+              context.input.runtimePolicy.sandboxPolicy === undefined
+            ) {
               return {
                 decision: "accept",
               } satisfies CodexSchema.CommandExecutionRequestApprovalResponse;

@@ -811,9 +811,10 @@ still asked anyway.
   denial is dropped.
 - `apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts`: upstream's
   #40773 accepts Codex's dangerous-command asks in full access but still asks
-  for managed-network commands and under an explicit `approvalPolicy` or
-  `sandboxPolicy`. The fork drops those exceptions from upstream's condition, so
-  full access accepts every command ask; upstream's "full access asks about a
+  for managed-network commands. The fork drops that exception from upstream's
+  condition, so full access accepts every command ask. It keeps upstream's check for
+  an explicit `approvalPolicy` or `sandboxPolicy`, which only test harnesses set and
+  the Codex replays need; upstream's "full access asks about a
   managed-network command" row expects no ask, and its approval-scope test no
   longer shows that command's prompt.
 
@@ -1029,7 +1030,8 @@ Removed on 2026-09-05 when upstream shipped its own limits view. Do not revive.
 
 What survived the retirement: the sign-in flow above, and a `metric` search param
 on the usage route so the sidebar's Limits entry opens that view in one click
-(`apps/web/src/routes/_chat.usage.tsx`, `SidebarChrome.tsx`). Upstream later added a
+(`apps/web/src/routes/_chat.usage.tsx`, `SidebarChrome.tsx`). That button makes upstream's
+footer button counts in `SidebarUpdatePill.browser.test.tsx` one higher. Upstream later added a
 stored metric preference; the route prop overrides it while the search param is
 present, so a deep link still wins and an ordinary visit resumes the last view.
 The Limits entry hides with Usage under upstream's hidden navigation entries.
