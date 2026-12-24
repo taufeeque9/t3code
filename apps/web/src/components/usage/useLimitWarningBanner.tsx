@@ -1,10 +1,7 @@
-import type {
-  ModelSelection,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ServerProvider,
-  UsageLimitSourceSnapshots,
-} from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react";

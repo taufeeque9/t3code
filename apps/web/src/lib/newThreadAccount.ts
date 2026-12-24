@@ -1,5 +1,5 @@
 import { resolveNewThreadAccountSelection } from "@t3tools/client-runtime/new-thread-account";
-import type { ScopedProjectRef } from "@t3tools/contracts";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";

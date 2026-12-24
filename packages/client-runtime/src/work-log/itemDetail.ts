@@ -1,12 +1,12 @@
+import type { AssetResource } from "@t3tools/contracts/assets";
+import { type TurnItemId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  AssetResource,
   OrchestrationV2FileSearchResult,
   OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2ThreadReference,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
-import { EnvironmentId, ThreadId, type TurnItemId } from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { commandItemOutput } from "@t3tools/shared/commandOutput";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";

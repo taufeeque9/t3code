@@ -1,4 +1,4 @@
-import { type ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { formatPickerQuota, type PickerQuota } from "@t3tools/shared/modelPickerQuota";
 import { T, useGT } from "gt-react";
 import { memo } from "react";

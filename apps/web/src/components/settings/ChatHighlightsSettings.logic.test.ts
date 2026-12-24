@@ -1,4 +1,7 @@
-import { type ChatHighlightRule, DEFAULT_CHAT_HIGHLIGHT_RULES } from "@t3tools/contracts";
+import {
+  type ChatHighlightRule,
+  DEFAULT_CHAT_HIGHLIGHT_RULES,
+} from "@t3tools/contracts/chatHighlights";
 import { describe, expect, it } from "vite-plus/test";
 
 import { withRulePatch } from "./ChatHighlightsSettings.logic";

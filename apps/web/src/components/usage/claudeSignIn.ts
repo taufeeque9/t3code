@@ -2,8 +2,9 @@
  * Claude accounts the Limits view can offer a sign-in for, collected apart from
  * upstream's notice strings because a sign-in needs the account's identity.
  */
-import type { EnvironmentId, ProviderInstanceId, ServerProvider } from "@t3tools/contracts";
-import { isProviderAvailable } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ServerProvider, isProviderAvailable } from "@t3tools/contracts/server";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 
 export interface ClaudeSignInCandidate {

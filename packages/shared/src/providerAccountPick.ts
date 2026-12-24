@@ -1,9 +1,6 @@
-import type {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ServerProvider,
-  ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 /** A window at or above this share is treated as nearly spent. */
 export const LIMIT_WARNING_PERCENT = 95;

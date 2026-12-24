@@ -1,8 +1,8 @@
 import {
   ClientSettingsPatchSchema,
-  ClientSettingsSchema,
   type ClientSettings,
-} from "@t3tools/contracts";
+  ClientSettingsSchema,
+} from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

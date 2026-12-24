@@ -1,4 +1,5 @@
-import type { EnvironmentId, OrchestrationV2ResearchHubLink, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ResearchHubLink } from "@t3tools/contracts/orchestrationV2";
 import { useGT, useMessages } from "gt-react";
 import { FlaskConicalIcon, NotebookTextIcon } from "lucide-react";
 import { useEffect, useRef } from "react";

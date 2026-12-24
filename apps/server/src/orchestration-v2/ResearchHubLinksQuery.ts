@@ -6,7 +6,7 @@ import {
   type OrchestrationV2GetResearchHubLinksInput,
   type OrchestrationV2GetResearchHubLinksResult,
   type OrchestrationV2ResearchHubLink,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Config from "effect/Config";
@@ -14,7 +14,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
 const HUB_TIMEOUT = "5 seconds";

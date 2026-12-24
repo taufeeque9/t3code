@@ -1,4 +1,5 @@
-import { ProviderDriverKind, ProviderInstanceId, type UsageLimitsReport } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { UsageLimitsReport } from "@t3tools/contracts/providerUsageLimits";
 import { describe, expect, it } from "vite-plus/test";
 
 import { resolveLimitWarning } from "./limitWarning";

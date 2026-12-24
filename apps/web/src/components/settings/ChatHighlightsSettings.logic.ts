@@ -1,4 +1,4 @@
-import type { ChatHighlightRule } from "@t3tools/contracts";
+import type { ChatHighlightRule } from "@t3tools/contracts/chatHighlights";
 
 /** `rules` with one rule changed by id, or null when it is gone (removed, or the list reset). */
 export function withRulePatch(

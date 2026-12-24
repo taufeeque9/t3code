@@ -1,5 +1,8 @@
 /** Model-aware warnings for the account selected in the composer. */
-import type { ServerProviderUsageWindow, UsageLimitsReport } from "@t3tools/contracts";
+import type {
+  ServerProviderUsageWindow,
+  UsageLimitsReport,
+} from "@t3tools/contracts/providerUsageLimits";
 import {
   LIMIT_WARNING_PERCENT,
   usageWindowAppliesToModel,

@@ -1,11 +1,6 @@
+import { ProviderThreadId, RunAttemptId, RunId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { assert, it } from "@effect/vitest";
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  RunAttemptId,
-  RunId,
-} from "@t3tools/contracts";
 
 import {
   decideProviderSessionTransition,

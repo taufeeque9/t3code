@@ -1,9 +1,8 @@
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProviderUsageLimits,
-  type ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  ServerProviderUsageLimits,
+  ServerProviderUsageWindow,
+} from "@t3tools/contracts/providerUsageLimits";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 import { pickProviderAccountByLimits, usageWindowAppliesToModel } from "./providerAccountPick.ts";

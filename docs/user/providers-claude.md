@@ -20,7 +20,7 @@ mkdir -p ~/.claude_personal
 CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
 ```
 
-Add a second Claude instance in **Settings → Providers** (or **Add Claude account** on mobile) pointing **CLAUDE_CONFIG_DIR path** to `~/.claude_personal` (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
+Add a second Claude instance with **Add provider** in **Settings → Providers**, pointing **CLAUDE_CONFIG_DIR path** to `~/.claude_personal` (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
 
 - An existing thread can switch to another Claude account and keep its conversation. With separate config directories, T3 Code copies the conversation's history into the new account's directory before resuming it. Background work still running on the previous account (shells, monitors, subagents) ends, and the agent is told what to restart.
 - With several accounts signed in, a new thread starts on an account whose usage is not nearly spent, favoring the weekly allowance that resets soonest; the model and its options stay the same, and an account you pick in the composer wins. Subagents and threads an agent creates follow the same rule unless the agent names an account. Turn off **Pick account by usage** in **Settings → Providers** to keep the default account, and the parent's account for subagents. This also applies to multiple Codex accounts.

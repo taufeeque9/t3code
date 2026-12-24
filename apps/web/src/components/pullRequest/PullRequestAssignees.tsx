@@ -4,12 +4,12 @@
  * The assignable people are read only once this menu opens, for the reason the reviewer menu
  * reads its people then.
  */
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   PullRequestActor,
   PullRequestAssigneeCandidate,
   PullRequestRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
 import {
   emptySelection,
   isSelected,

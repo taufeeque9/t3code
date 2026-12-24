@@ -3,7 +3,7 @@ import {
   DEFAULT_CHAT_HIGHLIGHT_RULES,
   MAX_CHAT_HIGHLIGHT_PATTERN_LENGTH,
   MAX_CHAT_HIGHLIGHT_RULES,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/chatHighlights";
 import * as Equal from "effect/Equal";
 import { T, useGT, Var } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";

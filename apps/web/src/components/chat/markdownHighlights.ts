@@ -1,5 +1,8 @@
 import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
-import { CHAT_HIGHLIGHT_ATTRIBUTE, type ChatHighlightRule } from "@t3tools/contracts";
+import {
+  CHAT_HIGHLIGHT_ATTRIBUTE,
+  type ChatHighlightRule,
+} from "@t3tools/contracts/chatHighlights";
 import { matchInlineSkillTokens } from "@t3tools/shared/inlineSkills";
 import { CHAT_MARKDOWN_ALLOWED_TAGS } from "@t3tools/shared/markdownHast";
 import type { Root } from "hast";

@@ -1,11 +1,10 @@
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
 import {
-  isProviderAvailable,
   resolveProjectProviderInstanceEnabled,
-  type ModelSelection,
-  type ProjectId,
-  type ServerProvider,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { pickProviderAccountByLimits } from "@t3tools/shared/providerAccountPick";
 
 /**

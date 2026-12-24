@@ -264,7 +264,7 @@ capability and viewer permission (triage access), an optional `assignees` list o
 `PullRequestDetail`, two RPCs (`pullRequests.assigneeCandidates`,
 `pullRequests.setAssignees`), optional provider methods, and a cache update in
 `client-runtime`. The GraphQL side is an `assignees` selection on upstream's
-`PullRequestCore` and an `AssigneeCandidates` query, both in
+`PullRequestCoreFieldsBase` fragment and an `AssigneeCandidates` query, both in
 `pullRequestReads.graphql`; regenerate `pullRequestReads.graphql.ts` with
 `vp run generate` in that package after a conflict there. `setAssignees` needs `source-control:write`, declared beside
 `setLabels` in `clientRpcPermissions.ts`, and a session without it sees the
@@ -519,7 +519,7 @@ migrations from ID 50 onward run one ID later here (`OrchestrationV2` is 56).
 Preserve every released ID/name pair in `Migrations.ts`; renumbering would make
 a later schema change look already applied. `FIRST_V2_MIGRATION_ID` is 56 for the same reason, and
 `Migrations.test.ts` names IDs one higher than upstream's copy, and its file
-registration check compares names only. Upstream's migrations through 178 land at fork IDs through 179,
+registration check compares names only. Upstream's migrations through 181 land at fork IDs through 182,
 and upstream's per-migration tests run one ID later. `Migrations.ts` also names IDs outside its
 table, each shifted by one: `LONG_MIGRATION_IDS`, `LATEST_DEADLINE_BREAKING_MIGRATION_ID`, and the
 prefetch check in `runMigrations`. Comments keep upstream's numbers, which match the file names.
@@ -686,32 +686,15 @@ On 2026-12-22 upstream's levels replaced the fork's own opt-in checks in
 
 **On conflict:** take upstream's code and re-apply the one default.
 
-### An agent archiving its own thread waits for its turn
+### An agent archiving its own thread: delegated tasks
 
-Upstream's `thread.archive` detaches every provider session, including the one
-running the caller's turn, so an agent that archives its own thread as its last
-step fails that turn with "The provider event stream closed unexpectedly"
-([pingdotgg/t3code#15135](https://github.com/pingdotgg/t3code/issues/15135)).
-Scheduled tasks that archive their run threads all ended as failed.
+Upstream defers an agent's archive of its own thread to turn end (#63822) and retries
+while other work holds it. A running delegated task also blocks archiving and can end
+without a run or provider-thread update, which would leave the thread unarchived, so
+`closeAfterRun` in `ThreadManagementService.ts` also retries on `subagent.updated`.
 
-- `ThreadManagementService.ts`: `archiveOwnThread` defers an archive during an
-  active run through `settleAfterRun` with `action: "archive"`, the same wait an
-  own-agent settle uses (a failed turn or a new user message leaves the thread
-  active). Its retry wakes on every thread event, since a delegated task that
-  blocks archiving can end without a run update.
-- The deferred archive goes through upstream's `settleThreadIfUnchanged` with
-  `action: "archive"`, so a later unsettle or new pull request watch cancels it too.
-  Its `thread.archive` sends `onlyIfIdle` (contracts), and the
-  orchestrator refuses it while any run is active or queued, so it never cancels
-  a held message or detaches a turn that started after the caller's.
-- `t3_thread_organize` routes an agent's archive of its own thread through
-  `archiveOwnThread` and can return `{ archivesWhenTurnEnds: true }`; its
-  description says archiving this thread applies at turn end.
-
-**On conflict:** upstream's open fix (#23451) instead refuses archiving a thread
-with an active run, which would make these agents' archive calls fail. If it
-lands, keep the own-agent deferral on top of it and take upstream's refusal for
-other callers.
+**On conflict:** keep that one event type. Retire it once upstream's wait covers
+delegated tasks.
 
 ### Chat: highlighted phrases in agent replies
 
@@ -719,7 +702,7 @@ Long replies hide the parts that need Taufeeque: a decision, a question, or a
 claim that something was pushed or deployed. Agent replies tint phrases from a
 per-device rule list, each rule with its own color.
 
-- `packages/contracts/src/chatHighlights.ts`: the rule schema, its 50-rule bound,
+- `packages/contracts/src/chatHighlights.ts` (with its subpath in that package's `exports`): the rule schema, its 50-rule bound,
   and the default rules mined from past replies. Negation guards wrap the whole
   alternation, since a lookbehind before `a|b` guards only `a`.
   `settings.ts` adds the `chatHighlightRules` client setting and its patch key.
@@ -959,6 +942,12 @@ as they arrive. Access stays one thread, in the guest's browser.
 upstream's submit. Retire it if upstream adds trusted or auto-approved guests.
 
 ## Retired: superseded by upstream
+
+### An agent archiving its own thread waits for its turn
+
+Retired on 2026-12-23 when upstream shipped the same deferral (#63822): `closeThread` and
+`closeThreadIfUnchanged` replaced the fork's `archiveOwnThread` and the `onlyIfIdle` flag on
+`thread.archive`. The delegated-task retry above is what remains.
 
 ### Claude sign-in service
 

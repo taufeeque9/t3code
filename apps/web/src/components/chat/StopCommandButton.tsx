@@ -1,5 +1,5 @@
 import type { CommandStopTarget } from "@t3tools/client-runtime/work-log/item-detail";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
 import { useState } from "react";

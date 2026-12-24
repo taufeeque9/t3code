@@ -1,10 +1,8 @@
+import type { MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  MessageId,
   OrchestrationV2ConversationMessage,
   OrchestrationV2Run,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 
 export interface UserMessageForkSource {
   readonly sourceThreadId: ThreadId;
