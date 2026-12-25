@@ -186,15 +186,20 @@ portable handoff.
   assistant message has `stop_reason: "refusal"`; `ClaudeQueryFake.ts` can fake one
 - `RefusalFallback.ts`: a refused run commits a `provider-runtime.continue` effect
   (`refusalFallback: true`) with its failure, under the restart continuation's effect id, and
-  its run carries `restartContinuationOfRunId`. Upstream's waiters, delegated tasks, scheduled
-  outcomes, Stop and crash recovery therefore follow it as they do a restart. It declines
-  after a Stop, for a run with its own context, for `/compact`, and when the fallback model
-  itself refused.
+  the run that takes over carries `restartContinuationOfRunId` and `refusalFallback`. Upstream's
+  waiters, delegated tasks, scheduled outcomes, Stop and crash recovery therefore follow it as
+  they do a restart, and a start the new provider never accepted is retried with the same
+  prompt. It declines after a Stop, for a run with its own context, for `/compact`, and when
+  the fallback model itself refused.
 - `Orchestrator.ts`: the continuation guard's `refusalFallback` branch (also declines when the
   thread's model changed), which moves messages queued for the refused model and unread steers
-  to the fallback; `reactAfterRefusalFallback` holds the queue until the effect settles; Stop
-  reaches any failed run that still awaits a continuation
+  to the fallback; `runAwaitingRefusalFallback` keeps the queue and new sends behind a pending
+  fallback; Stop reaches any failed run that still awaits a continuation
+- `RestartBackgroundNote.ts`: `delegatedTaskRuns` follows restart continuations of a task's wakes
+- `RestartContinuation.ts`, `ProviderRuntimeRecoveryService.ts`: startup recovery continues a
+  fallback cut off before its provider opened
 - `EffectOutbox.ts`, `EffectWorker.ts` and `RunExecutionService.ts` carry the effect
+- Known gap: a refusal in the same turn after Claude Code's own model switch does not fall back
 - `stories/RefusalFallback.story.ts`; `testkit/story/Runner.ts` accepts the setting
 - the setting's row in `policy/fixtures/current.json`; `RefusalFallbackRow.tsx` in Settings →
   Providers → Advanced, with a settings-search entry. Mobile has no row; it follows the server.

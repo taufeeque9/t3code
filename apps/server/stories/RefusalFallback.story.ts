@@ -299,12 +299,15 @@ describe("Spec: Safeguard refusal fallback", () => {
         Story.when(Thread.queue(t, "NEXT", { modelSelection: claudeModel })),
         refused(t),
         ...refusedStart(t),
+        Story.when(Thread.send(t, "LAST")),
         Story.advance("1 minute"),
         Story.turnStarts(t, /claude-opus-5-6[\s\S]*responding to this update:[\s\S]*INNER_RESULT/, {
           provider: codex,
         }),
         Story.emit(Provider.turnCompleted(t)),
         Story.turnStarts(t, /NEXT/, { provider: codex, model: codexModel.model }),
+        Story.emit(Provider.turnCompleted(t)),
+        Story.turnStarts(t, /LAST/, { provider: codex, model: codexModel.model }),
         Story.emit(Provider.turnCompleted(t)),
       );
     },
