@@ -20,7 +20,7 @@ import { draftModelSelectionApplies } from "../../lib/chatThreadActions";
 import { NO_PROVIDER_MODEL_SELECTION, type ProviderInstanceEntry } from "../../providerInstances";
 import { ComposerBanner } from "../chat/ComposerBanner";
 import type { ComposerBannerStackItem } from "../chat/ComposerBannerStack";
-import { Button } from "../ui/button";
+import { InlineButton } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   dismissLimitWarning,
@@ -153,9 +153,8 @@ export function useLimitWarningBanner(input: {
         disabled={!stopsBackgroundWork}
         label={gt`Your next message will stop this thread's background work.`}
         render={
-          <Button
-            size="xs"
-            variant="ghost"
+          <InlineButton
+            touchTarget="padded"
             disabled={input.switchDisabled}
             onClick={() =>
               input.onSwitchAccount(switchTarget.instanceId, selectedModel, {
