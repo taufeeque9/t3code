@@ -334,6 +334,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           researchHub:
             density === "full" && !props.draftId && visible.researchHub ? (
               <ThreadResearchHubPanel
+                key={props.threadId}
                 environmentId={props.environmentId}
                 threadId={props.threadId}
               />

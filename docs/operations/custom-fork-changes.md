@@ -846,9 +846,9 @@ the client has not loaded, so it does not take scrolling to find.
 - `apps/web/src/components/chat/ThreadResearchHubPanel.tsx`, its
   `researchHub` entry in upstream's reorderable `THREAD_DETAILS_BLOCKS`
   (`threadDetailsItems.ts`), its block in `ThreadDetailsPanel.tsx`, and its list
-  selector in `ThreadDetailsCard.tsx`. It asks again when the thread settles a
-  message and when its window regains focus, since reading a page in the hub
-  sends nothing here.
+  selector in `ThreadDetailsCard.tsx`. It asks again when shown, when the thread
+  settles a message and when its window regains focus, since reading a page in
+  the hub sends nothing here.
   Web and desktop only.
 
 **On conflict:** keep the rows next to their `getNativeChildWork` neighbours.

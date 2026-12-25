@@ -256,11 +256,12 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       staleTimeMs: 0,
       idleTtlMs: 0,
     }),
-    // Readers refresh it when the thread settles a message or their window regains focus.
+    // The hub changes with no event here, so a mount asks again behind the cached rows. Readers also
+    // refresh it when the thread settles a message or their window regains focus.
     researchHubLinks: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:research-hub-links",
       tag: ORCHESTRATION_V2_WS_METHODS.getResearchHubLinks,
-      staleTimeMs: Number.POSITIVE_INFINITY,
+      staleTimeMs: 0,
       idleTtlMs: 60_000,
     }),
     // A command, not a query: it answers one menu click and the hub's index changes between them.
