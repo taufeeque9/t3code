@@ -305,6 +305,9 @@ it.effect("held delegates start when the account opens before its reset, with no
             Effect.scoped,
             Effect.forkScoped,
           );
+      // The gate schedules its next wait only after it handles the last one.
+      const minutes = (count: number) =>
+        TestClock.adjust("10 seconds").pipe(Effect.repeat({ times: count * 6 - 1 }));
 
       for (const windowId of ["seven_day", modelWindow]) {
         yield* hitLimit(windowId);
@@ -316,11 +319,11 @@ it.effect("held delegates start when the account opens before its reset, with no
           delegate(id, attemptId),
         );
         const { reads } = usage;
-        yield* TestClock.adjust("6 minutes");
+        yield* minutes(6);
         assert.strictEqual(usage.reads, reads + 1);
         for (const fiber of held) assert.isUndefined(fiber.pollUnsafe());
         usage.exhausted = null;
-        yield* TestClock.adjust("5 minutes");
+        yield* minutes(5);
         for (const fiber of held) {
           assert.isDefined(fiber.pollUnsafe());
           assert.isTrue(yield* Fiber.join(fiber));
@@ -330,7 +333,7 @@ it.effect("held delegates start when the account opens before its reset, with no
 
       yield* hitLimit("seven_day");
       const { reads } = usage;
-      yield* TestClock.adjust("1 hour");
+      yield* minutes(60);
       assert.strictEqual(usage.reads, reads);
     }).pipe(Effect.provide(layer));
   }),
