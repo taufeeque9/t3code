@@ -160,7 +160,7 @@ const make = Effect.gen(function* () {
    * Adds what the hub says of each page; what it does not answer is left out. Titles and times
    * match by project and path whatever host the link names, since hubs on several machines serve
    * the same pages. Each hub records only its own opens, so only a link to this hub, whose reading
-   * clears the mark, gets one.
+   * clears the mark, gets one. Any loopback address counts, as a proxy may serve it on another port.
    */
   const describeLinks = Effect.fn("ResearchHubLinksQuery.describeLinks")(function* (
     links: ReadonlyArray<OrchestrationV2ResearchHubLink>,

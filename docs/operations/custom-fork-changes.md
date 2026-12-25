@@ -837,7 +837,7 @@ the client has not loaded, so it does not take scrolling to find.
   at `HUB_URL` (GET only, 2 seconds at most) for each page's title, last change
   and whether someone else changed it since the user last opened it. Pages match
   by project and path, not host, since the hubs serve copies of the same pages.
-  Each hub knows only its own opens, so only a link to this hub (loopback, the
+  Each hub knows only its own opens, so only a link to this hub (any loopback address, the
   `HUB_URL` origin or the tailnet origin it advertises) gets the mark. A hub that
   is down or lacks the page leaves the link as it was, named by its folder.
 - Contracts, RPC registration, auth scope and instrumentation rows beside

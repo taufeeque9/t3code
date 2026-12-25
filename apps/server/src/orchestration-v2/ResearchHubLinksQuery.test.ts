@@ -70,11 +70,14 @@ const hubAnswers: Record<string, unknown> = {
     ref: null,
   },
   "/api/tree?project=studies": {
-    entries: [treeEntry("demo/2026-01-04-curves", "Learning curves", "2026-01-05T10:00:00+00:00")],
+    entries: [
+      treeEntry("demo/2026-01-04-curves", "Learning curves", "2026-01-05T10:00:00+00:00"),
+      treeEntry("demo/2026-01-05-table", "Results table", "2026-01-06T10:00:00+00:00"),
+    ],
   },
   "/api/unseen": {
     notes: ["demo/2026-01-02-plan/note.md", "demo/2026-01-02-empty/note.md"],
-    studies: ["demo/2026-01-04-curves", "demo/not-linked"],
+    studies: ["demo/2026-01-04-curves", "demo/2026-01-05-table", "demo/not-linked"],
   },
   "/api/instance": { instance: "demo", tailnet: "https://hub-tailnet.test" },
 };
@@ -88,6 +91,7 @@ const readLinks = (
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const texts = [
+      [linkingThread, "Table: http://hub.localhost/?project=studies&path=demo/2026-01-05-table"],
       [
         linkingThread,
         "Empty: https://hub-tailnet.test/?project=notes&path=demo/2026-01-02-empty/note.md",
@@ -151,8 +155,14 @@ const empty = {
   path: "demo/2026-01-02-empty/note.md",
   url: "https://hub-tailnet.test/?project=notes&path=demo%2F2026-01-02-empty%2Fnote.md",
 };
+const table = {
+  project: "studies",
+  path: "demo/2026-01-05-table",
+  url: "http://hub.localhost/?project=studies&path=demo%2F2026-01-05-table",
+};
 const planFacts = { title: "Plan: what to try first", updatedAt: "2026-01-03T10:00:00Z" };
 const curvesFacts = { title: "Learning curves", updatedAt: "2026-01-05T10:00:00+00:00" };
+const tableFacts = { title: "Results table", updatedAt: "2026-01-06T10:00:00+00:00" };
 
 it.effect("adds title and last change to the hub's pages, and unseen to links that open it", () =>
   Effect.gen(function* () {
@@ -161,6 +171,7 @@ it.effect("adds title and last change to the hub's pages, and unseen to links th
       { ...curves, ...curvesFacts, unseen: true },
       gone,
       { ...empty, unseen: true },
+      { ...table, ...tableFacts, unseen: true },
     ]);
   }),
 );
@@ -173,12 +184,14 @@ it.effect("keeps the links and what the hub did answer when it fails or stalls",
       { ...curves, ...curvesFacts },
       gone,
       empty,
+      { ...table, ...tableFacts },
     ]);
     expect(yield* readLinks(linkingThread, { "/api/instance": failed })).toEqual([
       { ...plan, ...planFacts },
       { ...curves, ...curvesFacts, unseen: true },
       gone,
       empty,
+      { ...table, ...tableFacts, unseen: true },
     ]);
     const unreadable = Effect.sync(() => Response.json({ entries: "none" }));
     expect(yield* readLinks(linkingThread, { "/api/tree?project=notes": unreadable })).toEqual([
@@ -186,6 +199,7 @@ it.effect("keeps the links and what the hub did answer when it fails or stalls",
       { ...curves, ...curvesFacts, unseen: true },
       gone,
       { ...empty, unseen: true },
+      { ...table, ...tableFacts, unseen: true },
     ]);
     const asked = yield* Queue.unbounded<void>();
     const never = Queue.offer(asked, undefined).pipe(Effect.andThen(Effect.never));
@@ -197,7 +211,7 @@ it.effect("keeps the links and what the hub did answer when it fails or stalls",
     }).pipe(Effect.forkChild);
     yield* Queue.takeN(asked, 4);
     yield* TestClock.adjust("2 seconds");
-    expect(yield* Fiber.join(stalled)).toEqual([plan, curves, gone, empty]);
+    expect(yield* Fiber.join(stalled)).toEqual([plan, curves, gone, empty, table]);
   }),
 );
 
