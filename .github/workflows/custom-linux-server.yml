@@ -9,14 +9,12 @@ on:
         description: Version to stamp, such as 0.1.18-custom.20261225.1
         required: true
         type: string
-  push:
-    branches: [linux-server]
 
 permissions:
   contents: read
 
 env:
-  VERSION: ${{ inputs.version || '0.1.18-custom.20261225.1' }}
+  VERSION: ${{ inputs.version }}
 
 jobs:
   build:

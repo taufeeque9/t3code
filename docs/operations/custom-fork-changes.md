@@ -47,6 +47,10 @@ The reason the fork exists: an independently branded, self-installing build.
   installs the staged build and relaunches without initiating that quit.
 - `.gitignore` ignores those generated `scripts/lib/*.d.ts`
 - `.github/workflows/custom-ci.yml`, `.github/workflows/custom-upstream-sync.yml`
+- `.github/workflows/custom-linux-server.yml` builds the fork's `t3` server for Linux x64 on
+  request; its steps follow the CLI archive parts of `release.yml` and `release-desktop.yml`.
+  A machine moving from an official build needs its migration record renumbered first (see
+  "Database migration ledger")
 - `.github/workflows/ci.yml` restricts upstream's CI to `main` so fork branches do not run it
 - `oxlint-plugin-t3code/fork-mock-soup-allowlist.json`, spread into `vite.config.ts`'s
   `no-mock-soup-in-tests` exclusions beside upstream's legacy list: fork tests that
