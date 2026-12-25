@@ -175,6 +175,27 @@ rollover and when usage reaches 100%.
 **On conflict:** retain model filtering and account availability on top of an
 upstream warning if it lacks them; compare before retiring this implementation.
 
+### Safeguard refusals continue on a fallback model
+
+A Claude turn its safeguards refuse otherwise ends failed, or drops to an older Claude model
+when Claude Code's `switchModelsOnFlag` allows it. With `refusalFallbackModelSelection` set
+(null by default), the thread continues on that model, on any provider, through upstream's
+portable handoff.
+
+- `ClaudeAdapter.ts` codes a turn failure as `MODEL_REFUSAL_ERROR_CODE` when the last root
+  assistant message has `stop_reason: "refusal"`; `ClaudeQueryFake.ts` can fake one
+- `Orchestrator.ts`: `continueOnRefusalFallback`, called in `handleRunUpdate` before the queue
+  and the parent task react, so a queued message waits behind the fallback run and a delegated
+  child reports only the fallback run's result. `message.dispatch` carries
+  `refusalFallbackOfRunId`, which refuses a thread that has moved on and keeps the refused
+  run's task and output schema. A refusal on the fallback model itself ends the thread's turn.
+- `stories/refusal-fallback.story.ts`; `testkit/story/Runner.ts` accepts the setting
+- the setting's row in `policy/fixtures/current.json`; `RefusalFallbackRow.tsx` in Settings →
+  Providers → Advanced, with a settings-search entry. Mobile has no row; it follows the server.
+
+**On conflict:** keep the call ahead of `startNextQueuedRun` and the parent update. Retire it
+if upstream adds a fallback for refusals that can cross providers.
+
 ### Model picker: remaining quota
 
 Web, desktop, and mobile model rows show remaining weekly quota. Fable uses its

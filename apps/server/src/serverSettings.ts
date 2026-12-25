@@ -315,6 +315,7 @@ export function applyProviderInstanceMutation(
 const NULLABLE_MODEL_SELECTION_KEYS = [
   "defaultModelSelection",
   "fallbackModelSelection",
+  "refusalFallbackModelSelection",
   "sourceControlWriterModelSelection",
   "reviewGuideModelSelection",
   "speechPostProcessingModelSelection",
@@ -1052,6 +1053,7 @@ const ATOMIC_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "reviewGuideModelSelection",
   "textGenerationModelSelection",
   "fallbackModelSelection",
+  "refusalFallbackModelSelection",
   "pullRequestMergeMethod",
   // Empty by default, these hold one whole value, which a managed policy can default.
   ...Object.entries(DEFAULT_SERVER_SETTINGS).flatMap(([key, value]) =>

@@ -44,6 +44,7 @@ import {
 } from "@t3tools/contracts/chatAttachment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  MODEL_REFUSAL_ERROR_CODE,
   type OrchestrationV2AppThread,
   type OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ProviderThread,
@@ -6689,6 +6690,34 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
       assert.equal(terminal.failure.code, row.expectedCode);
       if (row.expected !== undefined) assert.equal(terminal.failure.message, row.expected);
       else assert.isNotEmpty(terminal.failure.message);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect.each([
+    { name: "a refused turn", replyAfter: false, code: MODEL_REFUSAL_ERROR_CODE },
+    {
+      name: "an API error after a reply to the retried refusal",
+      replyAfter: true,
+      code: "api_error",
+    },
+  ])("codes $name as $code", ({ replyAfter, code }) =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("Continue.");
+      yield* h.claude.emitAll([
+        F.assistantError("invalid_request", { stopReason: "refusal" }),
+        ...(replyAfter ? [F.assistantError("server_error")] : []),
+        F.result({
+          result: "API Error: Opus 5.6's safeguards flagged this message.",
+          isError: true,
+          terminalReason: "api_error",
+        }),
+      ]);
+      const terminal = yield* h.awaitTerminal(1);
+      assert.equal(terminal.status, "failed");
+      if (terminal.status !== "failed") return;
+      assert.equal(terminal.failure.code, code);
+      assert.include(terminal.failure.message, "safeguards flagged this message");
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 

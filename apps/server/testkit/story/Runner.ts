@@ -5,6 +5,7 @@ import type {
   OrchestrationV2StoredEvent,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as Quiescence from "@t3tools/shared/Quiescence";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -53,7 +54,9 @@ export interface StoryOptions extends Pick<
 > {
   readonly name?: string;
   readonly defaultModel?: ModelSelection;
-  readonly settings?: { readonly backgroundCompactionEnabled?: boolean };
+  readonly settings?: Partial<
+    Pick<ServerSettings, "backgroundCompactionEnabled" | "refusalFallbackModelSelection">
+  >;
 }
 
 export interface StoryRunner<Key extends string> {

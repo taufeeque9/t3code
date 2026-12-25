@@ -151,6 +151,7 @@ export const ClaudeSdkFrames = {
       readonly sessionId?: string;
       readonly parentToolUseId?: string | null;
       readonly apiErrorParams?: unknown;
+      readonly stopReason?: "refusal";
     } = {},
   ): SDKMessage => {
     const uuid = o.uuid ?? nextFrameUuid();
@@ -162,7 +163,7 @@ export const ClaudeSdkFrames = {
         type: "message",
         role: "assistant",
         content: [{ type: "text", text: o.text ?? "Claude could not complete this request." }],
-        stop_reason: null,
+        stop_reason: o.stopReason ?? null,
         stop_sequence: null,
         usage: DEFAULT_USAGE,
       },

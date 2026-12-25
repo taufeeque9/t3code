@@ -138,6 +138,7 @@ import {
 } from "@t3tools/contracts/chatAttachment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  MODEL_REFUSAL_ERROR_CODE,
   isCompactionCommandMessage,
   parseGoalCommand,
   OrchestrationV2ProviderGoal,
@@ -6266,6 +6267,8 @@ interface ActiveClaudeTurnContext {
     readonly type: string | null;
     readonly resetAt: string | null;
   } | null;
+  // The latest root assistant message is a safeguard refusal; a reply after a retry clears it.
+  latestAssistantRefused: boolean;
   // Set while this turn's latest compaction status reports a failure, with
   // Claude's error text when it sent one.
   compactionFailure: { readonly message: string | undefined } | null;
@@ -13967,6 +13970,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               }
               // Subagent uuids exist only in the sidechain transcript, so resume and fork cannot target them.
               context.nativeMessageCursor = message.uuid;
+              context.latestAssistantRefused = message.message.stop_reason === "refusal";
               context.latestAssistantRateLimit =
                 message.error === "rate_limit" ? { type: null, resetAt: null } : null;
               if (message.error === "rate_limit" && isClaudeBlockedAssistantRateLimit(message)) {
@@ -15205,7 +15209,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             const terminalFailure =
               resultFailure?.class === "usage_limit"
                 ? { ...resultFailure, resetAt }
-                : resultFailure;
+                : resultFailure !== null && context.latestAssistantRefused
+                  ? { ...resultFailure, code: MODEL_REFUSAL_ERROR_CODE }
+                  : resultFailure;
             const status = interrupted
               ? "interrupted"
               : limitedCompaction !== null
@@ -17350,6 +17356,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               rejectedRateLimitTypes: new Set(),
               rateLimitResetTimes: new Map(),
               latestAssistantRateLimit: null,
+              latestAssistantRefused: false,
               compactionFailure: null,
               nativeSessionTitle: null,
               steeredSegmentUsage: [],

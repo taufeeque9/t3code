@@ -568,6 +568,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.autoPickProviderAccount !== DEFAULT_UNIFIED_SETTINGS.autoPickProviderAccount
       ? ["Pick account by usage"]
       : []),
+    ...(settings.refusalFallbackModelSelection !== null ? [gt`Safeguard fallback model`] : []),
     ...(!sameSnoozePresets(settings.snoozePresets, DEFAULT_UNIFIED_SETTINGS.snoozePresets)
       ? [gt`Snooze options`]
       : []),
@@ -775,6 +776,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       autoResumeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads,
       snoozeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads,
       autoPickProviderAccount: DEFAULT_UNIFIED_SETTINGS.autoPickProviderAccount,
+      refusalFallbackModelSelection: DEFAULT_UNIFIED_SETTINGS.refusalFallbackModelSelection,
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
       enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,

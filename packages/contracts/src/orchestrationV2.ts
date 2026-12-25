@@ -575,6 +575,9 @@ const OrchestrationV2LastTitleRegeneration = Schema.Struct({
 
 export const WORKSPACE_MISSING_ERROR_CODE = "t3_workspace_missing";
 
+/** The provider's safeguards refused the turn, and the provider switched to no other model itself. */
+export const MODEL_REFUSAL_ERROR_CODE = "t3_model_refusal";
+
 const MISSING_WORKSPACE_MESSAGE_PREFIX =
   "This thread's workspace folder no longer exists or is not a directory: ";
 const LEGACY_MISSING_WORKSPACE_MESSAGE_SUFFIX =
@@ -4007,6 +4010,8 @@ export const OrchestrationV2Command = Schema.Union([
     steerFollowUpOfRunId: Schema.optional(RunId),
     steerFollowUpAfterRunOrdinal: Schema.optional(NonNegativeInt),
     usageLimitRecoveryRequestId: Schema.optional(CommandId),
+    /** Continues a run the provider's safeguards refused, on the fallback model. */
+    refusalFallbackOfRunId: Schema.optional(RunId),
     deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
     explicitQueue: Schema.optional(Schema.Literal(true)),
     delegatedCompletion: Schema.optional(

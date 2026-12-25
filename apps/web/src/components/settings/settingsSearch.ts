@@ -837,6 +837,17 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "refusal-fallback-model",
+    title: msg("Safeguard fallback model"),
+    to: "/settings/providers",
+    scope: "environment-defaults",
+    searchTerms: [
+      msg(
+        "claude safeguards safety classifier flagged refused refusal switch model continue codex",
+      ),
+    ],
+  },
+  {
     id: "compact-idle-threads",
     title: msg("Compact idle threads"),
     to: "/settings/providers",
