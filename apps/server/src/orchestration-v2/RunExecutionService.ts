@@ -2376,10 +2376,7 @@ export const layer: Layer.Layer<
           }
           if (event.type === "turn.terminal") {
             yield* Ref.set(rootTerminalSeen, true);
-            yield* launches.finish(input.attempt.id, event.status === "completed", {
-              instanceId: input.run.providerInstanceId,
-              model: input.run.modelSelection.model,
-            });
+            yield* launches.finish(input.attempt.id, event.status === "completed");
             yield* finalizeRootRun(event);
           }
           if (event.type === "background_work.updated") {

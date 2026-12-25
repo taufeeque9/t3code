@@ -206,6 +206,8 @@ it.effect(
 it.effect("held delegates start when the account opens before its reset, with no client", () =>
   Effect.gen(function* () {
     const instanceId = ProviderInstanceId.make("claude");
+    // Shares the login, but its usage reads bring no report.
+    const unreadableId = ProviderInstanceId.make("claude-unreadable");
     const model = "claude-opus";
     const modelWindow = claudeScopedWindowId("Opus");
     const usage: { reads: number; exhausted: string | null } = { reads: 0, exhausted: null };
@@ -238,16 +240,22 @@ it.effect("held delegates start when the account opens before its reset, with no
       usage.reads++;
       yield* PubSub.publish(reports, [yield* readSnapshot]);
     });
-    const instance = {
-      instanceId,
-      driverKind: ProviderDriverKind.make("claudeAgent"),
-      snapshot: { getSnapshot: readSnapshot, refreshUsage: () => readUsage },
-    } as unknown as ProviderInstance;
+    const instance = (id: ProviderInstanceId) =>
+      ({
+        instanceId: id,
+        driverKind: ProviderDriverKind.make("claudeAgent"),
+        auth: { credentialBinding: { owner: "t3", key: "shared-login" } },
+        snapshot: {
+          getSnapshot: readSnapshot,
+          refreshUsage: () => (id === instanceId ? readUsage : Effect.void),
+        },
+      }) as unknown as ProviderInstance;
+    const instances = new Map([instanceId, unreadableId].map((id) => [id, instance(id)]));
     const layer = DelegateLaunches.layer.pipe(
       Layer.provide(
         Layer.merge(
           Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
-            getInstance: () => Effect.succeed(instance),
+            getInstance: (id: ProviderInstanceId) => Effect.succeed(instances.get(id)),
           } as unknown as ProviderInstanceRegistry.ProviderInstanceRegistry["Service"]),
           Layer.succeed(ProviderRegistry.ProviderRegistry, {
             getProviders: Effect.succeed([]),
@@ -289,48 +297,36 @@ it.effect("held delegates start when the account opens before its reset, with no
         yield* readUsage;
         yield* TestClock.adjust(1);
       });
-      const delegate = (attempt: string) =>
+      const delegate = (id: ProviderInstanceId, attemptId: RunAttemptId) =>
         launches
-          .acquire(
-            instanceId,
-            threadId,
-            RunAttemptId.make(attempt),
-            { capacity: 1, release: Effect.void },
-            model,
-          )
+          .acquire(id, threadId, attemptId, { capacity: 2, release: Effect.void }, model)
           .pipe(
             Effect.flatMap((admission) => admission.valid),
             Effect.scoped,
             Effect.forkScoped,
           );
-      const rootTurnSucceeds = Effect.sleep("1 second").pipe(
-        Effect.andThen(launches.finish(RunAttemptId.make("root"), true, { instanceId, model })),
-        Effect.forkScoped,
-        Effect.andThen(TestClock.adjust("2 seconds")),
-      );
 
-      yield* hitLimit("seven_day");
-      const afterRootTurn = yield* delegate("after-root-turn");
-      // A turn that was already running can still finish while the account is exhausted.
-      yield* rootTurnSucceeds;
-      yield* TestClock.adjust("2 minutes");
-      assert.isUndefined(afterRootTurn.pollUnsafe());
-      usage.exhausted = null;
-      yield* rootTurnSucceeds;
-      assert.isDefined(afterRootTurn.pollUnsafe());
-      assert.isTrue(yield* Fiber.join(afterRootTurn));
-      assert.strictEqual(usage.reads, 3);
-      yield* launches.finish(RunAttemptId.make("after-root-turn"), true);
-
-      yield* hitLimit(modelWindow);
-      const withoutTurns = yield* delegate("without-turns");
-      yield* TestClock.adjust("6 minutes");
-      assert.isUndefined(withoutTurns.pollUnsafe());
-      usage.exhausted = null;
-      yield* TestClock.adjust("5 minutes");
-      assert.isDefined(withoutTurns.pollUnsafe());
-      assert.isTrue(yield* Fiber.join(withoutTurns));
-      yield* launches.finish(RunAttemptId.make("without-turns"), true);
+      for (const windowId of ["seven_day", modelWindow]) {
+        yield* hitLimit(windowId);
+        const attempts = [unreadableId, instanceId].map((id) => ({
+          id,
+          attemptId: RunAttemptId.make(`${windowId}-${id}`),
+        }));
+        const held = yield* Effect.forEach(attempts, ({ id, attemptId }) =>
+          delegate(id, attemptId),
+        );
+        const { reads } = usage;
+        yield* TestClock.adjust("6 minutes");
+        assert.strictEqual(usage.reads, reads + 1);
+        for (const fiber of held) assert.isUndefined(fiber.pollUnsafe());
+        usage.exhausted = null;
+        yield* TestClock.adjust("5 minutes");
+        for (const fiber of held) {
+          assert.isDefined(fiber.pollUnsafe());
+          assert.isTrue(yield* Fiber.join(fiber));
+        }
+        for (const { attemptId } of attempts) yield* launches.finish(attemptId, true);
+      }
 
       yield* hitLimit("seven_day");
       const { reads } = usage;

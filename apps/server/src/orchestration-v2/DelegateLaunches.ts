@@ -23,7 +23,7 @@ import * as Stream from "effect/Stream";
 import type * as Scope from "effect/Scope";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
-import { type HoldRecheck, recheckHold } from "./delegateHoldRecheck.ts";
+import { recheckHold } from "./delegateHoldRecheck.ts";
 import type { EffectOutboxError } from "./EffectOutbox.ts";
 
 // A provider accepts a turn before it sends the first retry. Count recent launches
@@ -271,7 +271,7 @@ interface Account {
   quota?: QuotaHold;
   pressure: Pressure;
   readonly modelResets: Map<string, QuotaHold>;
-  readonly recheck: HoldRecheck;
+  readonly recheck: { checkedAt: number };
   readonly pending: Set<Job>;
   readonly launches: Map<
     RunAttemptId,
@@ -326,15 +326,18 @@ function modelBlocked({ modelResets }: Account, model: string | undefined) {
   );
 }
 
-function heldJob(account: Account, now: number) {
+function heldDelegates(account: Account, now: number) {
   const { quota } = account;
   const accountHeld = quota !== undefined && quota.reset > now;
-  const job = account.pending
-    .values()
-    .find(({ model }) => accountHeld || modelBlocked(account, model));
-  if (!job) return;
+  const jobs = [...account.pending].filter(
+    ({ model }) => accountHeld || modelBlocked(account, model),
+  );
+  if (!jobs.length) return;
   const holds = [...account.modelResets.values(), ...(quota ? [quota] : [])];
-  return { instanceId: job.instanceId, at: Math.max(...holds.map((hold) => hold.at)) };
+  return {
+    at: Math.max(...holds.map((hold) => hold.at)),
+    instanceIds: new Set(jobs.map(({ instanceId }) => instanceId)),
+  };
 }
 
 function nextJob(account: Account, waiting: ReadonlySet<string>) {
@@ -396,11 +399,7 @@ export class DelegateLaunches extends Context.Service<
           | undefined;
       },
     ) => Effect.Effect<void>;
-    readonly finish: (
-      attemptId: RunAttemptId,
-      succeeded: boolean,
-      served?: { readonly instanceId: ProviderInstanceId; readonly model: string },
-    ) => Effect.Effect<void>;
+    readonly finish: (attemptId: RunAttemptId, succeeded: boolean) => Effect.Effect<void>;
   }
 >()("t3/orchestration-v2/DelegateLaunches") {}
 
@@ -470,7 +469,7 @@ const make = Effect.gen(function* () {
     const account: Account = {
       pressure: { phase: "healthy" },
       modelResets: new Map(),
-      recheck: { checkedAt: 0, servedAt: 0 },
+      recheck: { checkedAt: 0 },
       pending: new Set(),
       launches: new Map(),
     };
@@ -693,11 +692,9 @@ const make = Effect.gen(function* () {
           limit(account, now);
         }
       }
-      const held = heldJob(account, now);
-      if (held) {
-        const instance = yield* instances.getInstance(held.instanceId);
-        deadline = Math.min(deadline, yield* recheckHold(account.recheck, held.at, instance, now));
-      }
+      const held = heldDelegates(account, now);
+      if (held)
+        deadline = Math.min(deadline, yield* recheckHold(account.recheck, held, instances, now));
       const blockedUntil = quotaDeadline(account.quota);
       if (blockedUntil > now) {
         deadline = Math.min(deadline, blockedUntil);
@@ -975,15 +972,7 @@ const make = Effect.gen(function* () {
       else if (quota) account.pressure = transition(account.pressure, now, { type: "probe" });
       yield* signal;
     }),
-    finish: Effect.fn("DelegateLaunches.finish")(function* (attemptId, succeeded, served) {
-      if (succeeded && served && accounts.size) {
-        const { key } = yield* accountKey(served.instanceId);
-        const account = accounts.get(launchKey(key, served.model));
-        if (account) {
-          account.recheck.servedAt = yield* Clock.currentTimeMillis;
-          yield* signal;
-        }
-      }
+    finish: Effect.fn("DelegateLaunches.finish")(function* (attemptId, succeeded) {
       for (const account of accounts.values()) {
         const launch = account.launches.get(attemptId);
         if (!launch) continue;
