@@ -1085,6 +1085,11 @@ function mayStartSubagentFollowup(
   );
 }
 
+/** Options such as effort can differ; accounts of one provider offer the same models. */
+function sameModelAndInstance(left: ModelSelection, right: ModelSelection): boolean {
+  return left.instanceId === right.instanceId && left.model === right.model;
+}
+
 /** Waiting runs only drain post-terminal output; their agent turn is over and still needs a wake. */
 function isLiveRun(run: OrchestrationV2Run): boolean {
   return run.status === "preparing" || run.status === "starting" || run.status === "running";
@@ -8965,7 +8970,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !source ||
         !(command.refusalFallback === true
           ? (source.status === "failed" || source.status === "cancelled") &&
-            projection.thread.modelSelection.model === source.modelSelection.model
+            sameModelAndInstance(projection.thread.modelSelection, source.modelSelection)
           : isRestartContinuationSource(source, projection.providerTurns) ||
             continuationFailedBeforePrompt(source, projection.providerTurns)) ||
         projection.thread.providerInstanceId !== source.providerInstanceId ||
@@ -9015,8 +9020,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             run?.id === source.id
               ? message.id !== source.userMessageId
               : run?.status === "queued" &&
-                run.modelSelection.instanceId === source.modelSelection.instanceId &&
-                run.modelSelection.model === source.modelSelection.model;
+                sameModelAndInstance(run.modelSelection, source.modelSelection);
           if (run === undefined || !follows) continue;
           yield* emit(
             events,
@@ -9761,7 +9765,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // A send that names another model takes the thread over from a pending fallback instead.
     const refusedRun =
       command.restartContinuationOfRunId === undefined &&
-      modelSelection.model === projection.thread.modelSelection.model
+      sameModelAndInstance(modelSelection, projection.thread.modelSelection)
         ? yield* runAwaitingRefusalFallback(projection)
         : undefined;
     const queueBehindRun =
@@ -16274,8 +16278,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // A resumed queue can have a lower ordinal than a pending continuation source.
       // Stop must reach those sources even when interrupting the resumed run succeeds.
       if (
-        ((run.status === "cancelled" || run.status === "failed") &&
+        ((run.status === "cancelled" ||
+          (run.status === "failed" && run.restartContinuationOfRunId !== undefined)) &&
           (yield* awaitsRestartContinuation(run).pipe(mapDispatchError(input.command)))) ||
+        (yield* awaitsRefusalFallback(run)) ||
         (yield* awaitsRecoveredQuestion(thread.id, run).pipe(mapDispatchError(input.command)))
       ) {
         yield* markStoppedRun({ ...input, thread, run });
@@ -17864,21 +17870,35 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const awaitsRestartContinuation = (run: OrchestrationV2Run) =>
     getRestartContinuation(run).pipe(Effect.map(Option.exists(isPendingRestartContinuation)));
 
-  /** The refused run whose fallback goes ahead of new work; none once Stop or a model pick ruled it out. */
+  const SUPERSEDED_REFUSAL_FALLBACK = {
+    effectTypes: ["provider-runtime.continue" as const],
+    reason: "Newer input took the thread over from the refusal fallback.",
+  };
+
+  /**
+   * The refused run whose fallback goes ahead of new work. Once Stop or a model pick ruled the
+   * fallback out there is none, and its retry delay must not hold up the work that starts instead.
+   */
   const runAwaitingRefusalFallback = Effect.fnUntraced(function* (
     projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs">,
   ) {
     const executed = latestExecutedRun(projection.runs);
-    if (
-      executed === null ||
-      executed.modelSelection.model !== projection.thread.modelSelection.model ||
-      !(yield* awaitsRefusalFallback(executed))
-    )
-      return undefined;
-    const stopped = yield* projectionStore
-      .hasRunInterruptRequest(executed.threadId, executed.id)
-      .pipe(Effect.orElseSucceed(() => true));
-    return stopped ? undefined : executed;
+    if (executed === null || !(yield* awaitsRefusalFallback(executed))) return undefined;
+    const ruledOut =
+      !sameModelAndInstance(executed.modelSelection, projection.thread.modelSelection) ||
+      (yield* projectionStore
+        .hasRunInterruptRequest(executed.threadId, executed.id)
+        .pipe(Effect.orElseSucceed(() => true)));
+    if (!ruledOut) return executed;
+    yield* effectOutbox
+      .cancelUnsettled({ threadId: executed.threadId, ...SUPERSEDED_REFUSAL_FALLBACK })
+      .pipe(
+        Effect.flatMap(effectOutbox.signalCancellations),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Failed to cancel a superseded refusal fallback", { cause }),
+        ),
+      );
+    return undefined;
   });
 
   /** A run that starts instead of a pending fallback must not wait behind its retry delay. */
@@ -17891,7 +17911,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       !(yield* Ref.get(events)).some(
         (event) => event.type === "run.created" && event.payload.status !== "queued",
       ) ||
-      (yield* serverSettings.getSettings.pipe(Effect.orDie)).refusalFallbackModelSelection === null
+      (yield* serverSettings.getSettings.pipe(Effect.orElseSucceed(() => undefined)))
+        ?.refusalFallbackModelSelection == null
     )
       return undefined;
     const { runs } = yield* projectionStore
@@ -17903,10 +17924,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const executed = latestExecutedRun(runs);
     return executed === null || !(yield* awaitsRefusalFallback(executed))
       ? undefined
-      : {
-          effectTypes: ["provider-runtime.continue" as const],
-          reason: "A newer message took the thread over from the refusal fallback.",
-        };
+      : SUPERSEDED_REFUSAL_FALLBACK;
   });
 
   const restartBlocksAutoSettlement = Effect.fnUntraced(function* (run: OrchestrationV2Run) {

@@ -11,11 +11,15 @@ describe("Spec: Safeguard refusal fallback", () => {
     Story.make({
       name: "refusal-fallback",
       defaultModel: claudeModel,
-      providers: { claude: { driver: "claudeAgent" }, codex: { driver: "codex" } },
+      providers: {
+        claude: { driver: "claudeAgent" },
+        codex: { driver: "codex" },
+        codex_alt: { driver: "codex" },
+      },
       settings: { refusalFallbackModelSelection },
     });
   const story = makeStory(codexModel);
-  const { claude, codex } = story.providers;
+  const { claude, codex, codex_alt: otherAccount } = story.providers;
 
   const refused = (t: ThreadId) =>
     Story.emit(
@@ -378,6 +382,30 @@ describe("Spec: Safeguard refusal fallback", () => {
       Story.emit(Provider.turnCompleted(t)),
       Story.advance("5 minutes"),
       Story.runs(t, ["failed", "failed", "completed"]),
+    );
+  });
+
+  it.effect("moving to another account of the same model rules a waiting retry out", () => {
+    const t = Thread.ref("retry-other-account");
+    const other = { ...codexModel, instanceId: ProviderInstanceId.make("codex_alt") };
+    return story(
+      Story.runningTurn(t, "audit the parser"),
+      refused(t),
+      ...refusedStart(t),
+      Story.when(Thread.send(t, "MIDDLE")),
+      Story.when(Thread.setModel(t, other)),
+      Story.when(Thread.send(t, "LATE")),
+      Story.call(codex.unloadThread, { threadId: t }),
+      Story.succeed(codex.unloadThread),
+      ...["MIDDLE", "LATE"].flatMap((text) => [
+        ...Story.turnStarts(t, new RegExp(text), {
+          provider: otherAccount,
+          model: codexModel.model,
+        }),
+        Story.emit(Provider.turnCompleted(t)),
+      ]),
+      Story.advance("5 minutes"),
+      Story.runs(t, ["failed", "failed", "completed", "completed"]),
     );
   });
 });
