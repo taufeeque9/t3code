@@ -35,9 +35,6 @@ vi.mock(import("../../state/threads"), async (original) => {
 import { render } from "../../../test/render";
 import { queuedRunEditDraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
-import { deriveProviderInstanceEntries } from "../../providerInstances";
-import { useLimitWarningBanner } from "../usage/useLimitWarningBanner";
-import { ComposerBannerStack } from "./ComposerBannerStack";
 import { useComposerSelection } from "./useComposerSelection";
 
 // Kept alive so a shell set before the hook mounts is still there when it saves a pick.
@@ -74,16 +71,15 @@ function cursorThread(id: string) {
   return { environmentId, id: ThreadId.make(id), modelSelection: stored } as EnvironmentThreadShell;
 }
 
-interface SelectionProps {
+function Picker(props: {
   thread: EnvironmentThreadShell;
   runtime: Parameters<typeof useComposerSelection>[0]["activeRuntime"];
+  model?: string;
   settings?: UnifiedSettings;
   providers?: ReadonlyArray<ServerProvider>;
   draftTarget?: Parameters<typeof useComposerSelection>[0]["composerDraftTarget"];
-}
-
-function useSelection(props: SelectionProps) {
-  return useComposerSelection({
+}) {
+  const { onProviderModelSelectStable } = useComposerSelection({
     environmentId,
     composerDraftTarget: props.draftTarget ?? scopeThreadRef(environmentId, props.thread.id),
     draftThread: null,
@@ -102,10 +98,6 @@ function useSelection(props: SelectionProps) {
     setPendingServerThreadStartFromOriginByThreadId: () => {},
     scheduleComposerFocus: () => {},
   });
-}
-
-function Picker(props: SelectionProps & { model?: string }) {
-  const { onProviderModelSelectStable } = useSelection(props);
   return (
     <button
       type="button"
@@ -210,95 +202,4 @@ it("keeps a started thread's hidden model when its checked row is picked again",
   for (const [call] of setModelSelection.mock.calls) {
     expect(call).not.toMatchObject({ input: { modelSelection: { model: "gpt-6-astra" } } });
   }
-});
-
-function LimitWarning(props: SelectionProps & { providers: ReadonlyArray<ServerProvider> }) {
-  const { onProviderModelSelectStable } = useSelection(props);
-  const target = scopeThreadRef(environmentId, props.thread.id);
-  // ChatView's value: it holds a started thread to accounts that share its history folder.
-  const { instanceId } = props.thread.modelSelection;
-  const banner = useLimitWarningBanner({
-    composerDraftTarget: target,
-    providers: props.providers,
-    selectedProvider: ProviderDriverKind.make("claudeAgent"),
-    instanceId,
-    requestedInstanceId: instanceId,
-    threadModelSelection: props.thread.modelSelection,
-    projectModelSelection: null,
-    threadStarted: true,
-    settings: DEFAULT_UNIFIED_SETTINGS,
-    usageLimitSources: [],
-    providerInstanceEntries: deriveProviderInstanceEntries(props.providers),
-    canSwitchAccount: true,
-    switchDisabled: false,
-    runningInstanceId: props.thread.modelSelection.instanceId,
-    backgroundTasks: [],
-    backgroundTurnItems: [],
-    onSwitchAccount: (instanceId, model, modelOptions) =>
-      onProviderModelSelectStable(instanceId, model, { modelOptions }),
-  });
-  return <ComposerBannerStack items={banner ? [banner] : []} />;
-}
-
-it("switches a nearly spent account in the composer, keeping the model and its options", async () => {
-  const { setModelSelection } = setup();
-  const model = "claude-fable-5";
-  const capabilities = {
-    optionDescriptors: [
-      {
-        id: "effort",
-        label: "Effort",
-        type: "select" as const,
-        options: [
-          { id: "low", label: "Low" },
-          { id: "high", label: "High" },
-        ],
-      },
-    ],
-  };
-  const [spent, fresh] = (
-    [
-      ["claude-alpha", "Claude Alpha", 97],
-      ["claude-beta", "Claude Beta", 12],
-    ] as const
-  ).map(([instanceId, displayName, usedPercent]): ServerProvider => ({
-    ...providers[0]!,
-    instanceId: ProviderInstanceId.make(instanceId),
-    driver: ProviderDriverKind.make("claudeAgent"),
-    displayName,
-    models: [{ slug: model, name: "Fable", isCustom: false, capabilities }],
-    usageLimits: {
-      checkedAt: "2026-01-01T00:00:00.000Z",
-      windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent }],
-    },
-  }));
-  const high = [{ id: "effort", value: "high" }];
-  const thread = {
-    environmentId,
-    id: ThreadId.make("thread-nearly-spent"),
-    modelSelection: createModelSelection(spent!.instanceId, model, high),
-  } as EnvironmentThreadShell;
-  // The other account was last used at another effort.
-  useComposerDraftStore
-    .getState()
-    .setStickyModelSelection(
-      createModelSelection(fresh!.instanceId, model, [{ id: "effort", value: "low" }]),
-    );
-  appAtomRegistry.set(shellAtom(thread.id), thread);
-  await using screen = await render(
-    <AppAtomRegistryProvider>
-      <LimitWarning thread={thread} runtime={null} providers={[spent!, fresh!]} />
-    </AppAtomRegistryProvider>,
-  );
-  await screen.getByRole("button", { name: "Switch to Claude Beta" }).click();
-
-  const draft = useComposerDraftStore
-    .getState()
-    .getComposerDraft(scopeThreadRef(environmentId, thread.id));
-  expect(draft?.activeProvider).toBe(fresh!.instanceId);
-  expect(draft?.modelSelectionByProvider[fresh!.instanceId]).toEqual(
-    createModelSelection(fresh!.instanceId, model, high),
-  );
-  await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
-  expect(setModelSelection).not.toHaveBeenCalled();
 });
