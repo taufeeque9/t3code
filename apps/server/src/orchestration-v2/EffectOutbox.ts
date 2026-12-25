@@ -14,7 +14,11 @@ import {
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
+import {
+  MODEL_REFUSAL_ERROR_CODE,
+  type OrchestrationV2ProviderFailure,
+  OrchestrationV2ProviderThread,
+} from "@t3tools/contracts/orchestrationV2";
 import {
   ProviderApprovalDecision,
   ProviderUserInputAnswers,
@@ -265,6 +269,30 @@ export interface PendingOrchestrationEffectV2 {
   readonly threadId: ThreadId;
   readonly request: OrchestrationEffectRequestV2;
   readonly availableAt?: DateTime.Utc;
+}
+
+/**
+ * The effect a refused run commits with its failure. It shares the restart continuation's id, so
+ * everything that waits for or follows one treats the fallback run the same way.
+ */
+export function refusalFallbackEffects(input: {
+  readonly threadId: ThreadId;
+  readonly runId: RunId;
+  readonly failure: OrchestrationV2ProviderFailure | null | undefined;
+}): ReadonlyArray<PendingOrchestrationEffectV2> {
+  if (input.failure?.code !== MODEL_REFUSAL_ERROR_CODE) return [];
+  return [
+    {
+      id: `effect:restart-continuation:${input.runId}`,
+      commandId: CommandId.make(`command:refusal-fallback:${input.runId}`),
+      threadId: input.threadId,
+      request: {
+        type: "provider-runtime.continue",
+        sourceRunId: input.runId,
+        refusalFallback: true,
+      },
+    },
+  ];
 }
 
 export class EffectOutboxError extends Schema.TaggedError<EffectOutboxError>()(

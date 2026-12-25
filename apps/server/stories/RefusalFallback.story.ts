@@ -39,6 +39,10 @@ describe("Spec: Safeguard refusal fallback", () => {
       ...continuesOnCodex(t, /audit the parser[\s\S]*PARSER_NOTES[\s\S]*claude-opus-5-6/),
       Story.emit(Provider.turnCompleted(t)),
       Story.runs(t, ["failed", "completed"]),
+      // Waiters and scheduled task outcomes follow this link.
+      Story.projection(t, ({ runs }) => {
+        assert.equal(runs[1]?.restartContinuationOfRunId, runs[0]?.id);
+      }),
       // The thread stays on the fallback model.
       Story.when(Thread.send(t, "and the lexer")),
       Story.turnStarts(t, "and the lexer", { provider: codex, model: codexModel.model }),
@@ -225,4 +229,118 @@ describe("Spec: Safeguard refusal fallback", () => {
       Story.turnStarts(t, /skip the tests/, { provider: codex, model: codexModel.model }),
     );
   });
+
+  it.effect("a refused wake of an earlier follow-up settles that follow-up", () => {
+    const parent = Thread.ref("followup-parent");
+    const child = Thread.ref("followup-child");
+    const grandchild = Thread.ref("followup-grandchild");
+    const parentHears = (text: RegExp) => [
+      Story.turnStarts(parent, text),
+      Story.emit(Provider.turnCompleted(parent)),
+    ];
+    return story(
+      Story.runningTurn(parent, "coordinate"),
+      Story.when(Thread.delegate(parent, "FIRST", { as: child })),
+      Story.turnStarts(child),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.emit(Provider.assistantMessage(child, "READY")),
+      Story.emit(Provider.turnCompleted(child)),
+      ...parentHears(/READY/),
+      Story.when(Thread.send(child, "SECOND")),
+      Story.turnStarts(child, /SECOND/),
+      Story.when(Thread.delegate(child, "INNER", { as: grandchild })),
+      Story.turnStarts(grandchild),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.when(Thread.send(child, "THIRD")),
+      Story.turnStarts(child, /THIRD/),
+      Story.emit(Provider.assistantMessage(child, "NOTED")),
+      Story.emit(Provider.turnCompleted(child)),
+      ...parentHears(/NOTED/),
+      Story.emit(Provider.assistantMessage(grandchild, "INNER_RESULT")),
+      Story.emit(Provider.turnCompleted(grandchild)),
+      Story.turnStarts(child, /INNER_RESULT/),
+      refused(child),
+      ...continuesOnCodex(child, /INNER_RESULT/),
+      Story.emit(Provider.assistantMessage(child, "OUTER_RESULT")),
+      Story.emit(Provider.turnCompleted(child)),
+      ...parentHears(/OUTER_RESULT/),
+      Story.projection(parent, ({ subagents }) => {
+        assert.deepEqual(
+          subagents.map((task) => task.status),
+          ["completed", "completed", "completed"],
+        );
+      }),
+    );
+  });
+
+  const refusedStart = (t: ThreadId) => [
+    Story.call(claude.unloadThread, { threadId: t }),
+    Story.succeed(claude.unloadThread),
+    Story.call(codex.startTurn, { threadId: t }),
+    Story.fail(
+      codex.startTurn,
+      Provider.startError("codex is starting", { refusedBeforePrompt: true }),
+    ),
+  ];
+
+  it.effect(
+    "a fallback that failed to start retries with the same prompt, ahead of the queue",
+    () => {
+      const t = Thread.ref("retried");
+      const child = Thread.ref("retried-child");
+      return story(
+        Story.runningTurn(t, "coordinate"),
+        Story.when(Thread.delegate(t, "INNER", { as: child })),
+        Story.turnStarts(child),
+        Story.emit(Provider.turnCompleted(t)),
+        Story.emit(Provider.assistantMessage(child, "INNER_RESULT")),
+        Story.emit(Provider.turnCompleted(child)),
+        Story.turnStarts(t, /INNER_RESULT/),
+        Story.when(Thread.queue(t, "NEXT", { modelSelection: claudeModel })),
+        refused(t),
+        ...refusedStart(t),
+        Story.advance("1 minute"),
+        Story.turnStarts(t, /claude-opus-5-6[\s\S]*responding to this update:[\s\S]*INNER_RESULT/, {
+          provider: codex,
+        }),
+        Story.emit(Provider.turnCompleted(t)),
+        Story.turnStarts(t, /NEXT/, { provider: codex, model: codexModel.model }),
+        Story.emit(Provider.turnCompleted(t)),
+      );
+    },
+  );
+
+  it.effect("a model picked before the retry wins over it", () => {
+    const t = Thread.ref("retry-repicked");
+    const picked = { ...codexModel, model: "gpt-6.2-astra" };
+    return story(
+      Story.runningTurn(t, "audit the parser"),
+      refused(t),
+      ...refusedStart(t),
+      Story.when(Thread.setModel(t, picked)),
+      Story.advance("1 minute"),
+      Story.projection(t, ({ runs, thread }) => {
+        assert.lengthOf(runs, 2);
+        assert.equal(thread.modelSelection.model, picked.model);
+      }),
+    );
+  });
+
+  it.effect(
+    "a server that stops during the handoff continues on the fallback when it returns",
+    () => {
+      const t = Thread.ref("restarted");
+      return story(
+        Story.runningTurn(t, "audit the parser"),
+        refused(t),
+        Story.call(claude.unloadThread, { threadId: t }),
+        Story.reconcile("startup", { abortInFlightCalls: true }),
+        Story.turnStarts(t, /audit the parser[\s\S]*safeguards of the previous model/, {
+          provider: codex,
+        }),
+        Story.emit(Provider.turnCompleted(t)),
+        Story.runs(t, ["failed", "cancelled", "completed"]),
+      );
+    },
+  );
 });

@@ -36,7 +36,7 @@ import {
 const CONTINUE_PROMPT =
   "Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.";
 
-const MAX_CONTINUATION_CHAIN = 3;
+export const MAX_CONTINUATION_CHAIN = 3;
 const CONTINUATION_LOOP_WINDOW_MS = 5 * 60 * 1_000;
 
 export function restartContinuationBlocked(
@@ -161,7 +161,13 @@ export function restartContinuationRun(
     !providerThread ||
     providerThread.appThreadId !== projection.thread.id ||
     providerThread.ownerNodeId !== null ||
-    providerThread.providerInstanceId !== run.providerInstanceId ||
+    providerThread.providerInstanceId !== run.providerInstanceId
+  )
+    return;
+  // A refusal fallback cut off before its provider opened has no native thread or session yet.
+  if (preparedContinuation && run.refusalFallback && providerThread.nativeThreadRef === null)
+    return run;
+  if (
     providerThread.nativeThreadRef?.nativeId == null ||
     providerThread.nativeThreadRef.strength !== "strong" ||
     providerThread.nativeThreadRef.driver !== providerThread.driver ||

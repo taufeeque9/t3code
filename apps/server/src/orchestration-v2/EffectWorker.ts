@@ -172,7 +172,11 @@ export const layerExecutor: Layer.Layer<
             const sourceRunId = effect.request.sourceRunId;
             const continuation =
               effect.request.refusalFallback === true
-                ? continueRefusedRun({ threadId: effect.threadId, sourceRunId })
+                ? continueRefusedRun({
+                    threadId: effect.threadId,
+                    sourceRunId,
+                    processLossCount: effect.request.processLossCount ?? 0,
+                  })
                 : continueRestartedRun({
                     threadId: effect.threadId,
                     sourceRunId,

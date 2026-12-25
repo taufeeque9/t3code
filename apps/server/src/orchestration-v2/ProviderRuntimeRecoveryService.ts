@@ -11,6 +11,7 @@ import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2RestartCancelledBackgroundWork,
+  type OrchestrationV2Run,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts/orchestrationV2";
@@ -47,6 +48,12 @@ import {
   latestStartedRun,
   neverStarted,
 } from "./RestartBackgroundNote.ts";
+
+/** A fallback run its provider never opened resumes as a fallback, not as a cut-off turn. */
+const unpromptedFallback = (run: Pick<OrchestrationV2Run, "refusalFallback" | "status">) =>
+  run.refusalFallback === true && run.status === "starting"
+    ? { refusalFallback: true as const }
+    : {};
 
 export class ProviderRuntimeRecoveryError extends Schema.TaggedError<ProviderRuntimeRecoveryError>()(
   "ProviderRuntimeRecoveryError",
@@ -1129,6 +1136,7 @@ export const make = Effect.gen(function* () {
                 type: "provider-runtime.continue",
                 sourceRunId: continuationRun.id,
                 processLossCount,
+                ...unpromptedFallback(continuationRun),
               },
             },
           ]
@@ -1357,6 +1365,7 @@ export const make = Effect.gen(function* () {
                   type: "provider-runtime.continue",
                   sourceRunId: run.id,
                   processLossCount: 0,
+                  ...unpromptedFallback(run),
                 },
               },
             ],
