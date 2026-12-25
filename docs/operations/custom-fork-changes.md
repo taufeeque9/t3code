@@ -400,27 +400,34 @@ the wake's report cut.
 
 Redeeming a reset credit opens an account hours before the reset its failure named, but
 upstream kept every delegated turn on it at "starting" until that reset. `DelegateLaunches`
-lifts a hold early only on a complete usage read, and nothing asks for one: the interval read
-needs a client in the foreground, a succeeding root turn was not reported to the gate, and
-Claude's "allowed" events carry their numbers only in `unifiedWindows`, which T3 does not read.
+lifts a hold early only on a complete usage read or a login change, and nothing asks for a
+read: the interval read needs a client in the foreground, and Claude's "allowed" events carry
+their numbers only in `unifiedWindows`, which T3 does not read.
 
-While an account holds delegated turns, the fork reads its usage again: 5 minutes after the
-hold was last confirmed, or 1 minute after when a turn has succeeded on the account since.
-The read only supplies the report. Upstream's `reconcileQuota` still decides, so an exhausted
-account stays held, per-model holds follow their own window, and the retry spacing is kept.
-A provider without `refreshUsage`, or with no usage windows, is held as before.
+While an account holds delegated turns, the fork reads its usage again 5 minutes after the hold
+was last confirmed or checked, through every instance with a held turn. The read only supplies
+the report. Upstream's `reconcileQuota` still decides, so an exhausted account stays held,
+per-model holds follow their own window, and the retry spacing is kept.
 
-- `apps/server/src/orchestration-v2/delegateHoldRecheck.ts`: when to read, and the read
-- `DelegateLaunches.ts`: `heldJob`, the call in `dispatch`, and `finish` taking the instance
-  and model that served a turn; `RunExecutionService.ts` passes them
+- `apps/server/src/orchestration-v2/delegateHoldRecheck.ts`: when to read, and the reads
+- `DelegateLaunches.ts`: `heldDelegates`, `Account.recheck` and the call in `dispatch`
 - one test in `EffectWorker.test.ts` ("held delegates start when the account opens …")
+
+Known limits:
+
+- Turns wait for the original reset, even while root turns succeed, when the provider has no
+  `refreshUsage`, reports no usage windows, or its reads keep failing or are refused.
+- Upstream sets no account hold from a report. After a login change, or once a model's own
+  window reopens, a delegated turn can start on an account whose weekly window the same report
+  shows as spent, and fail. A recheck can now trigger that with no client connected.
+- An OpenCode model of another provider can be held apart from every usage window. The recheck
+  then cannot lift the hold, but still reads every 5 minutes, which can start an OpenCode server.
 
 Upstream's open #59794 covers part of this: a successful root turn drops a hold there only
 if no usage read has confirmed it, and T3 reads usage after every usage-limit failure.
 
-**On conflict:** keep upstream's gate and re-apply the call in `dispatch`. If #59794 lands,
-take its `served` argument to `finish` and set `servedAt` from it. Retire this when upstream
-reads usage itself, with no client connected, while delegated turns are held.
+**On conflict:** keep upstream's gate and re-apply the call in `dispatch`. Retire this when
+upstream reads usage itself, with no client connected, while delegated turns are held.
 
 ### Chat: fork from a user message
 
