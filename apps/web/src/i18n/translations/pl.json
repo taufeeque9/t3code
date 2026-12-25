@@ -13775,6 +13775,6 @@
   "99d02b1e1f7dffe7": "Limity",
   "0f76020eb2fe072e": ["Zaloguj się do ", ["provider"]],
   "3540494c185215cc": [["account"], ": użyto ", ["percent"], "% z ", ["window"]],
-  "1c7ece27d50f1a51": "Zamknij ostrzeżenie o limicie",
-  "c45d518479d05ed2": "Twoja następna wiadomość zatrzyma pracę w tle tego wątku."
+  "1ceb9c8534b6c9e9": "Po przełączeniu Twoja następna wiadomość zatrzyma pracę w tle tego wątku.",
+  "1c7ece27d50f1a51": "Zamknij ostrzeżenie o limicie"
 }

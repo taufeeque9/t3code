@@ -151,7 +151,7 @@ export function useLimitWarningBanner(input: {
     actions: switchTarget ? (
       <SharedTooltipTrigger
         disabled={!stopsBackgroundWork}
-        label={gt`Your next message will stop this thread's background work.`}
+        label={gt`After switching, your next message will stop this thread's background work.`}
         render={
           <InlineButton
             touchTarget="padded"

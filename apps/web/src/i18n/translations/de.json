@@ -13242,6 +13242,6 @@
   "99d02b1e1f7dffe7": "Limits",
   "0f76020eb2fe072e": ["Sign in to ", ["provider"]],
   "3540494c185215cc": [["account"], ": ", ["percent"], "% of ", ["window"], " used"],
-  "1c7ece27d50f1a51": "Dismiss limit warning",
-  "c45d518479d05ed2": "Deine nächste Nachricht stoppt die Hintergrundarbeit dieses Threads."
+  "1ceb9c8534b6c9e9": "Nach dem Wechsel stoppt deine nächste Nachricht die Hintergrundarbeit dieses Threads.",
+  "1c7ece27d50f1a51": "Dismiss limit warning"
 }

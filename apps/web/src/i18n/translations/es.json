@@ -12988,6 +12988,6 @@
   "99d02b1e1f7dffe7": "Límites",
   "0f76020eb2fe072e": ["Sign in to ", ["provider"]],
   "3540494c185215cc": [["account"], ": ", ["percent"], "% of ", ["window"], " used"],
-  "1c7ece27d50f1a51": "Dismiss limit warning",
-  "c45d518479d05ed2": "Tu próximo mensaje detendrá el trabajo en segundo plano de este hilo."
+  "1ceb9c8534b6c9e9": "Después de cambiar, tu próximo mensaje detendrá el trabajo en segundo plano de este hilo.",
+  "1c7ece27d50f1a51": "Dismiss limit warning"
 }
