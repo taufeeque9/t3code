@@ -753,7 +753,8 @@ and opens it on the reply's next block. An empty comment takes its new chip back
   innermost; a list item stops at whatever is nested in it), and the next block
   after a citation. Both capture through upstream's `captureAssistantTextSelection`,
   whose `selection` parameter is typed as the three members it reads. The anchor's
-  `wholeBlock` lines the box up with the block's left edge, not its last word.
+  `wholeBlock` lines the box up with the start of the block's last line (in a
+  table row, its last cell), not with the last word.
 - `apps/web/src/components/chat/useCiteBlock.ts`: the click listener and
   `nextBlockCiter`. A `WeakMap` keyed by timeline viewport hands the composer's
   chip that timeline's `onCite`, so side chats and pop-outs work and
@@ -761,13 +762,14 @@ and opens it on the reply's next block. An empty comment takes its new chip back
 - `AssistantSelectionToolbar.tsx` calls the hook. `AssistantCitationCommentEditor.tsx`
   adds `onSubmitAndCiteNext`, its key and the Save tooltip's second string;
   `AssistantCitationChip.tsx` saves or removes the chip and then cites. While it
-  steps, `finalFocus` must not run `onRestoreFocus`: that moves the caret back
-  behind the older chip, and the following chips land out of order. For the same
-  reason `onRemove` in `ComposerPromptEditorTiptap.tsx` takes `focusComposer`:
-  its `chain.focus()` lands a frame later and would take focus from the next box.
+  steps, `onRestoreFocus` runs before the next chip is inserted and not from
+  `finalFocus`: there it would move the caret back behind the older chip, and the
+  following chips would land out of order. It and `onRemove` in
+  `ComposerPromptEditorTiptap.tsx` take `focusComposer`, since `chain.focus()`
+  lands a frame later and would take focus from the next box.
 - `ChatView.browser.test.tsx` ("citing a whole block") covers the click, the chip
-  order and the empty comment in the whole app. Upstream's chip test said Alt+Enter
-  does nothing; the fork drops that line.
+  order, the empty comment and a reopened chip in the whole app.
+  Upstream's chip test said Alt+Enter does nothing; the fork drops that line.
 - Mobile is not supported: both gestures need a mouse or a hardware keyboard.
 
 **On conflict:** take upstream's citing code and re-apply the hook call, the key

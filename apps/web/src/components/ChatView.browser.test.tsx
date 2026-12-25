@@ -858,25 +858,27 @@ make deploy
 
 Shall I start?`;
 
+  const withReply = (thread: ReturnType<typeof threadWithHistory>) => ({
+    ...thread,
+    items: thread.items.map((item) =>
+      item.type === "assistant_message" ? { ...item, text: REPLY } : item,
+    ),
+  });
+  const chipsIn = (prompt: string | null) =>
+    collectAssistantCitations(prompt ?? "").map(({ citation }) => [
+      citation.text,
+      citation.comment,
+    ]);
+
   async function openReply(name: string) {
     const thread = threadWithHistory(name, 1);
-    const reply = {
-      ...thread,
-      items: thread.items.map((item) =>
-        item.type === "assistant_message" ? { ...item, text: REPLY } : item,
-      ),
-    };
-    const environment = installFakeEnvironment([reply]);
+    const environment = installFakeEnvironment([withReply(thread)]);
     const app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
     await expect.element(page.getByText("Shall I start?")).toBeVisible();
     const prompt = () => readComposerDraftPrompt(scopeThreadRef(ENVIRONMENT_ID, thread.id)) ?? "";
     return {
       prompt,
-      chips: () =>
-        collectAssistantCitations(prompt()).map(({ citation }) => [
-          citation.text,
-          citation.comment,
-        ]),
+      chips: () => chipsIn(prompt()),
       async [Symbol.asyncDispose]() {
         await app[Symbol.asyncDispose]();
         environment[Symbol.dispose]();
@@ -915,6 +917,37 @@ Shall I start?`;
       ["Three things need an answer.", "one"],
       ["Keep the old cache", "two"],
       ["Rename the flag", "three"],
+    ]);
+  });
+
+  it("steps from a reopened chip, which later gives focus back to the composer", async () => {
+    await using reply = await openReply("cite-reopened");
+    const editor = page.getByTestId("composer-editor");
+    const reopenFirst = () =>
+      userEvent.click(page.getByRole("button", { name: "Edit citation comment" }).first());
+
+    await altClick("Three things need an answer.");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("one{Enter}");
+    await expect.element(editor).toHaveFocus();
+    await reopenFirst();
+    await expect.element(comment).toHaveValue("one");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("!{Alt>}{Enter}{/Alt}");
+    await expect.element(comment).toHaveValue("");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("two{Enter}");
+    await expect.element(editor).toHaveFocus();
+    await reopenFirst();
+    await expect.element(comment).toHaveValue("one!");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("!{Enter}");
+    await expect.element(comment).not.toBeInTheDocument();
+    await expect.element(editor).toHaveFocus();
+
+    expect(reply.chips()).toEqual([
+      ["Three things need an answer.", "one!!"],
+      ["Keep the old cache", "two"],
     ]);
   });
 

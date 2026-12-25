@@ -20,7 +20,7 @@ export type AssistantCitationSourceAnchor = {
   viewport: HTMLElement;
   /** Where Cite was clicked, relative to `source`. */
   clickedAt?: { x: number; y: number };
-  /** The range is a whole block, whose last line can be short: line the box up with its start. */
+  /** The range is a whole block, whose last line can be short: line the box up with that line's start. */
   wholeBlock?: boolean;
 };
 

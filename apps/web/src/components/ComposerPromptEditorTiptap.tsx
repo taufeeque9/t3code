@@ -705,7 +705,7 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
   };
 
   const sentRef = useRef(false);
-  const onRestoreFocus = () => {
+  const onRestoreFocus = (focusComposer = true) => {
     const sent = sentRef.current;
     sentRef.current = false;
     if (!editor.isEditable) return;
@@ -723,7 +723,8 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
       doc.textBetween(end, end + 1) === " " && doc.resolve(end).end() === end + 1;
     const caret = trailingSpace ? end + 1 : end;
     // The send's controlled rewrite may still be pending; emitting this caret move would restore the old prompt.
-    editor.chain().setMeta(SILENT_SELECTION_META, sent).focus(caret).run();
+    const chain = editor.chain().setMeta(SILENT_SELECTION_META, sent);
+    (focusComposer ? chain.focus(caret) : chain.setTextSelection(caret)).run();
   };
 
   return (

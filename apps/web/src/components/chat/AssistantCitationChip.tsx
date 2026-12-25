@@ -236,7 +236,8 @@ export function AssistantCitationChip({
     onSave: (comment: string) => boolean;
     onSaveAndSend?: (comment: string) => boolean;
     onDraftChange?: (comment: string) => void;
-    onRestoreFocus?: () => void;
+    /** Puts the caret behind the chip; false leaves focus for the next box. */
+    onRestoreFocus?: (focusComposer?: boolean) => void;
   };
 }) {
   const gt = useGT();
@@ -399,7 +400,10 @@ export function AssistantCitationChip({
                 commentEditor.onRestoreFocus
                   ? () => {
                       // The next box takes focus, and the caret stays after its newer chip.
-                      if (citingNextRef.current) return false;
+                      if (citingNextRef.current) {
+                        citingNextRef.current = false;
+                        return false;
+                      }
                       const activeElement = document.activeElement;
                       if (
                         activeElement === document.body ||
@@ -448,6 +452,9 @@ export function AssistantCitationChip({
                     commentEditor.onCancel(citeNext === null);
                   } else if (!commentEditor.onSave(comment)) {
                     return false;
+                  } else if (citeNext) {
+                    // A chip opened with its pencil can have the caret anywhere.
+                    commentEditor.onRestoreFocus?.(false);
                   }
                   commentEditor.onOpenChange(false);
                   citingNextRef.current = citeNext?.() ?? false;
