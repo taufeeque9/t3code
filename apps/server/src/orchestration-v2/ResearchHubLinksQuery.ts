@@ -20,6 +20,8 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
 const HUB_TIMEOUT = "5 seconds";
+/** Shorter, because the thread's links wait for it. */
+const HUB_PAGES_TIMEOUT = "2 seconds";
 
 /** What the hub's `GET /api/locate` says of an absolute path. */
 const LocatedFile = Schema.Union([
@@ -34,6 +36,21 @@ const LocatedFile = Schema.Union([
 ]);
 /** `tailnet` is the origin the hub is served at off its own machine, when it has one. */
 const HubInstance = Schema.Struct({ tailnet: Schema.optionalKey(Schema.String) });
+/** `GET /api/tree` of the hub's notes or its studies. */
+const HubTree = Schema.Struct({
+  entries: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      title: Schema.NullOr(Schema.String),
+      updated: Schema.NullOr(Schema.String),
+    }),
+  ),
+});
+/** `GET /api/unseen`: pages last changed by someone else than the user since they last opened them. */
+const HubUnseen = Schema.Struct({
+  notes: Schema.Array(Schema.String),
+  studies: Schema.Array(Schema.String),
+});
 
 const PROJECTS = new Set<string>(["notes", "studies"]);
 // ASCII only: prose in other scripts often follows a URL with no space between them.
@@ -132,6 +149,52 @@ const make = Effect.gen(function* () {
   // The hub's own CLI reads the same variable.
   const hubUrl = yield* Config.String("HUB_URL").pipe(Config.withDefault("http://127.0.0.1:8700"));
 
+  const askHub = <A>(path: string, body: Schema.Codec<A, unknown>) =>
+    httpClient.execute(HttpClientRequest.get(path).pipe(HttpClientRequest.prependUrl(hubUrl))).pipe(
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(body)),
+      Effect.timeout(HUB_PAGES_TIMEOUT),
+      Effect.orElseSucceed(() => null),
+    );
+
+  /**
+   * Adds what the hub says of each page, matched by project and path whatever host the link
+   * names, since hubs on several machines serve the same pages. What it does not answer is left out.
+   */
+  const describeLinks = Effect.fn("ResearchHubLinksQuery.describeLinks")(function* (
+    links: ReadonlyArray<OrchestrationV2ResearchHubLink>,
+  ) {
+    if (links.length === 0) return links;
+    const linkedProjects = [...new Set(links.map((link) => link.project))];
+    const [trees, unseen] = yield* Effect.all(
+      [
+        Effect.forEach(
+          linkedProjects,
+          (project) =>
+            askHub(`/api/tree?project=${project}`, HubTree).pipe(
+              Effect.map(
+                (tree) =>
+                  [project, new Map(tree?.entries.map((entry) => [entry.path, entry]))] as const,
+              ),
+            ),
+          { concurrency: "unbounded" },
+        ),
+        askHub("/api/unseen", HubUnseen),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const pages = new Map(trees);
+    return links.map((link): OrchestrationV2ResearchHubLink => {
+      const page = pages.get(link.project)?.get(link.path);
+      const title = page?.title?.trim();
+      return {
+        ...link,
+        ...(title ? { title } : {}),
+        ...(page?.updated ? { updatedAt: page.updated } : {}),
+        ...(unseen?.[link.project].includes(link.path) ? { unseen: true } : {}),
+      };
+    });
+  });
+
   const getResearchHubLinks = Effect.fn("ResearchHubLinksQuery.getResearchHubLinks")(
     function* (input: OrchestrationV2GetResearchHubLinksInput) {
       const rows = yield* sql<{ readonly text: string | null }>`
@@ -142,9 +205,8 @@ const make = Effect.gen(function* () {
           AND (payload_json LIKE '%project_notes%' OR payload_json LIKE '%project_studies%'
             OR payload_json LIKE '%project_3Dnotes%' OR payload_json LIKE '%project_3Dstudies%')
         ORDER BY created_at, message_id`.pipe(NodeSqliteClient.readOnly);
-      return {
-        links: extractResearchHubLinks(rows.flatMap((row) => (row.text ? [row.text] : []))),
-      };
+      const links = extractResearchHubLinks(rows.flatMap((row) => (row.text ? [row.text] : [])));
+      return { links: yield* describeLinks(links) };
     },
     (effect, input) =>
       effect.pipe(

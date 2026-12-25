@@ -5263,6 +5263,11 @@ export const OrchestrationV2ResearchHubLink = Schema.Struct({
   project: Schema.Literals(["notes", "studies"]),
   path: TrimmedNonEmptyString,
   url: TrimmedNonEmptyString,
+  // Absent when the environment's hub did not answer or does not have the page.
+  title: Schema.optionalKey(TrimmedNonEmptyString),
+  updatedAt: Schema.optionalKey(IsoDateTime),
+  /** Someone else changed the page since the user last opened it in that hub. */
+  unseen: Schema.optionalKey(Schema.Literal(true)),
 });
 export type OrchestrationV2ResearchHubLink = typeof OrchestrationV2ResearchHubLink.Type;
 
