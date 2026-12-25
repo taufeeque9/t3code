@@ -79,3 +79,11 @@ it("steps through a reply's citable blocks once each, in document order", () => 
     "First point",
   );
 });
+
+it("steps from a code block to the task after it", () => {
+  using reply = mountReply(`<pre><code>run it\n</code></pre>
+<ul><li id="task"><input type="checkbox"> beta</li><li><input type="checkbox"> gamma</li></ul>`);
+  const code = assistantBlockAt(reply.viewport, reply.viewport.querySelector("code")!)!;
+  const next = nextAssistantBlock(document, { ...ids, ...code.selector });
+  expect(next?.block.selector.text.trim()).toBe("beta");
+});

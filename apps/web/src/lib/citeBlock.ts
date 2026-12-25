@@ -71,8 +71,10 @@ export function nextAssistantBlock(
   const { source, viewport } = cited;
   for (const element of source.querySelectorAll(BLOCK_SELECTOR)) {
     const range = ownRange(element);
-    // END_TO_START compares this range's start with the cited range's end.
-    if (range.compareBoundaryPoints(Range.END_TO_START, cited.range) < 0) continue;
+    // Citations fold whitespace, so the cited range can end in the space that starts the next block.
+    const citedPart = range.cloneRange();
+    citedPart.setEnd(cited.range.endContainer, cited.range.endOffset);
+    if (citedPart.toString().trim()) continue;
     const block = captureBlock(viewport, range);
     if (block && isCitableLength(block)) return { viewport, block };
   }
