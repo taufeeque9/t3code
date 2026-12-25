@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MODEL_REFUSAL_ERROR_CODE } from "@t3tools/contracts/orchestrationV2";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ScheduledTaskId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 
@@ -50,7 +50,7 @@ describe("Spec: Safeguard refusal fallback", () => {
     const t = Thread.ref("refused-queue");
     return story(
       Story.runningTurn(t, "audit the parser"),
-      Story.when(Thread.queue(t, "then the lexer")),
+      Story.when(Thread.queue(t, "then the lexer", { modelSelection: claudeModel })),
       refused(t),
       ...continuesOnCodex(t, /audit the parser/),
       Story.projection(t, ({ runs }) => {
@@ -115,6 +115,114 @@ describe("Spec: Safeguard refusal fallback", () => {
       Story.runningTurn(t, "audit the parser"),
       refused(t),
       Story.runs(t, ["failed"]),
+    );
+  });
+
+  it.effect("Stop pressed before the refusal lands wins over the fallback", () => {
+    const t = Thread.ref("refused-stopped");
+    return story(
+      Story.runningTurn(t, "audit the parser"),
+      Story.when(Thread.stop(t)),
+      Story.call(claude.interruptTurn, { threadId: t }),
+      refused(t),
+      Story.succeed(claude.interruptTurn),
+      Story.projection(t, ({ runs, thread }) => {
+        assert.lengthOf(runs, 1);
+        assert.equal(thread.modelSelection.model, claudeModel.model);
+      }),
+    );
+  });
+
+  it.effect("a model picked while the refused turn ran wins over the fallback", () => {
+    const t = Thread.ref("refused-repicked");
+    const picked = { ...claudeModel, model: "claude-opus-4-8" };
+    return story(
+      Story.runningTurn(t, "audit the parser"),
+      Story.when(Thread.setModel(t, picked)),
+      Story.call(claude.applyModelSelection, { threadId: t }),
+      Story.succeed(claude.applyModelSelection),
+      refused(t),
+      Story.projection(t, ({ runs, thread }) => {
+        assert.lengthOf(runs, 1);
+        assert.equal(thread.modelSelection.model, picked.model);
+      }),
+    );
+  });
+
+  it.effect("a refused wake hands its result over and settles its own task once", () => {
+    const parent = Thread.ref("wake-parent");
+    const child = Thread.ref("wake-child");
+    const grandchild = Thread.ref("wake-grandchild");
+    return story(
+      Story.runningTurn(parent, "coordinate"),
+      Story.when(Thread.delegate(parent, "FIRST", { as: child })),
+      Story.turnStarts(child),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.when(Thread.delegate(child, "INNER", { as: grandchild })),
+      Story.turnStarts(grandchild),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.emit(Provider.assistantMessage(grandchild, "INNER_RESULT")),
+      Story.emit(Provider.turnCompleted(grandchild)),
+      Story.turnStarts(child, /INNER_RESULT/),
+      refused(child),
+      ...continuesOnCodex(child, /responding to this update:[\s\S]*INNER_RESULT/),
+      Story.emit(Provider.assistantMessage(child, "OUTER_RESULT")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.turnStarts(parent, /OUTER_RESULT/),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.projection(parent, ({ subagents, runs }) => {
+        assert.deepEqual(
+          subagents.map((task) => task.status),
+          ["completed"],
+        );
+        assert.lengthOf(runs, 2);
+      }),
+    );
+  });
+
+  it.effect("a refused scheduled run with its own context does not move the thread", () => {
+    const t = Thread.ref("refused-scheduled");
+    return story(
+      Story.runningTurn(t, "OTHER_HISTORY"),
+      Story.emit(Provider.turnCompleted(t)),
+      Story.when(
+        Thread.send(t, "DAILY_CHECK", {
+          freshContext: true,
+          scheduledTaskId: ScheduledTaskId.make("task:daily"),
+        }),
+      ),
+      Story.turnStarts(t, /DAILY_CHECK/),
+      refused(t),
+      Story.runs(t, ["completed", "failed"]),
+    );
+  });
+
+  it.effect("a refused /compact starts no work", () => {
+    const t = Thread.ref("refused-compact");
+    return story(
+      Story.runningTurn(t, "audit the parser"),
+      Story.emit(Provider.turnCompleted(t)),
+      Story.when(Thread.send(t, "/compact")),
+      Story.call(claude.compactThread, { threadId: t }),
+      Story.succeed(claude.compactThread),
+      Story.emit(Provider.turnRunning(t)),
+      refused(t),
+      Story.runs(t, ["completed", "failed"]),
+    );
+  });
+
+  it.effect("a steer the refused turn never read runs on the fallback model", () => {
+    const t = Thread.ref("refused-steer");
+    return story(
+      Story.runningTurn(t, "audit the parser"),
+      Story.when(Thread.steer(t, "skip the tests")),
+      Story.call(claude.steerTurn, { threadId: t }),
+      Story.succeed(claude.steerTurn),
+      Story.emit(Provider.steerUpdated(t, { status: "pending" })),
+      refused(t),
+      ...continuesOnCodex(t, /audit the parser/),
+      Story.emit(Provider.turnCompleted(t)),
+      Story.turnStarts(t, /skip the tests/, { provider: codex, model: codexModel.model }),
     );
   });
 });

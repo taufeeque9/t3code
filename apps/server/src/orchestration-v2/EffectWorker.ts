@@ -35,6 +35,7 @@ import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { continueRefusedRun } from "./RefusalFallback.ts";
 import { continueRestartedRun } from "./RestartContinuation.ts";
 
 const isProviderTurnControlError = Schema.is(ProviderTurnControlService.ProviderTurnControlError);
@@ -169,14 +170,18 @@ export const layerExecutor: Layer.Layer<
         switch (effect.request.type) {
           case "provider-runtime.continue": {
             const sourceRunId = effect.request.sourceRunId;
-            return continueRestartedRun({
-              threadId: effect.threadId,
-              sourceRunId,
-              ...(effect.request.processLossCount === undefined
-                ? {}
-                : { processLossCount: effect.request.processLossCount }),
-              ...(effect.request.cause === undefined ? {} : { cause: effect.request.cause }),
-            }).pipe(
+            const continuation =
+              effect.request.refusalFallback === true
+                ? continueRefusedRun({ threadId: effect.threadId, sourceRunId })
+                : continueRestartedRun({
+                    threadId: effect.threadId,
+                    sourceRunId,
+                    ...(effect.request.processLossCount === undefined
+                      ? {}
+                      : { processLossCount: effect.request.processLossCount }),
+                    ...(effect.request.cause === undefined ? {} : { cause: effect.request.cause }),
+                  });
+            return continuation.pipe(
               Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
               Effect.provideService(ServerSettings.ServerSettingsService, settings),
               Effect.tapError(() =>

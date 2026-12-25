@@ -184,17 +184,23 @@ portable handoff.
 
 - `ClaudeAdapter.ts` codes a turn failure as `MODEL_REFUSAL_ERROR_CODE` when the last root
   assistant message has `stop_reason: "refusal"`; `ClaudeQueryFake.ts` can fake one
-- `Orchestrator.ts`: `continueOnRefusalFallback`, called in `handleRunUpdate` before the queue
-  and the parent task react, so a queued message waits behind the fallback run and a delegated
-  child reports only the fallback run's result. `message.dispatch` carries
-  `refusalFallbackOfRunId`, which refuses a thread that has moved on and keeps the refused
-  run's task and output schema. A refusal on the fallback model itself ends the thread's turn.
-- `stories/refusal-fallback.story.ts`; `testkit/story/Runner.ts` accepts the setting
+- `RefusalFallback.ts`: a refused run commits a `provider-runtime.continue` effect
+  (`refusalFallback: true`) with its failure, under the restart continuation's effect id, and
+  its run carries `restartContinuationOfRunId`. Upstream's waiters, delegated tasks, scheduled
+  outcomes, Stop and crash recovery therefore follow it as they do a restart. It declines
+  after a Stop, for a run with its own context, for `/compact`, and when the fallback model
+  itself refused.
+- `Orchestrator.ts`: the continuation guard's `refusalFallback` branch (also declines when the
+  thread's model changed), which moves messages queued for the refused model and unread steers
+  to the fallback; `reactAfterRefusalFallback` holds the queue until the effect settles; Stop
+  reaches any failed run that still awaits a continuation
+- `EffectOutbox.ts`, `EffectWorker.ts` and `RunExecutionService.ts` carry the effect
+- `stories/RefusalFallback.story.ts`; `testkit/story/Runner.ts` accepts the setting
 - the setting's row in `policy/fixtures/current.json`; `RefusalFallbackRow.tsx` in Settings →
   Providers → Advanced, with a settings-search entry. Mobile has no row; it follows the server.
 
-**On conflict:** keep the call ahead of `startNextQueuedRun` and the parent update. Retire it
-if upstream adds a fallback for refusals that can cross providers.
+**On conflict:** keep it on upstream's restart continuation path. Retire it if upstream adds a
+refusal fallback that can cross providers.
 
 ### Model picker: remaining quota
 

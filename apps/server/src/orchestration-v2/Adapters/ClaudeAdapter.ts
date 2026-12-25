@@ -14194,6 +14194,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 });
               }
             }
+            // Claude Code retries on its own fallback; only a refusal after this ends the turn.
+            if (message.subtype === "model_refusal_fallback" && message.scope !== "local")
+              context.latestAssistantRefused = false;
             context.assistant.noticeTexts.add(message.content);
             // A Stop hook's systemMessage arrives as a passive notice after every turn.
             // Warnings and notices that prevent continuation explain a blocked turn.

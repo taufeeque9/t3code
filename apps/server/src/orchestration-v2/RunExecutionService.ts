@@ -71,6 +71,7 @@ import {
   makeProviderFailureTurnItem,
 } from "@t3tools/provider-core/server/failure";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
+import { refusalFallbackEffects } from "./RefusalFallback.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
@@ -1054,6 +1055,11 @@ export const layer: Layer.Layer<
                 scopeId: input.checkpointScope.id,
               },
             },
+            ...refusalFallbackEffects({
+              threadId: input.run.threadId,
+              runId: input.run.id,
+              failure: input.terminal.failure,
+            }),
           ],
           events: [
             ...cascadedSubagentEvents,

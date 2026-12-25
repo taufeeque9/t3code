@@ -4010,8 +4010,8 @@ export const OrchestrationV2Command = Schema.Union([
     steerFollowUpOfRunId: Schema.optional(RunId),
     steerFollowUpAfterRunOrdinal: Schema.optional(NonNegativeInt),
     usageLimitRecoveryRequestId: Schema.optional(CommandId),
-    /** Continues a run the provider's safeguards refused, on the fallback model. */
-    refusalFallbackOfRunId: Schema.optional(RunId),
+    /** `restartContinuationOfRunId` is a run the provider's safeguards refused; `modelSelection` takes over. */
+    refusalFallback: Schema.optional(Schema.Literal(true)),
     deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
     explicitQueue: Schema.optional(Schema.Literal(true)),
     delegatedCompletion: Schema.optional(

@@ -6694,19 +6694,36 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
   );
 
   it.effect.each([
-    { name: "a refused turn", replyAfter: false, code: MODEL_REFUSAL_ERROR_CODE },
+    { name: "a refused turn", after: [], code: MODEL_REFUSAL_ERROR_CODE },
     {
       name: "an API error after a reply to the retried refusal",
-      replyAfter: true,
+      after: [F.assistantError("server_error")],
       code: "api_error",
     },
-  ])("codes $name as $code", ({ replyAfter, code }) =>
+    {
+      name: "an API error after Claude Code switched models itself",
+      after: [
+        F.raw({
+          type: "system",
+          subtype: "model_refusal_fallback",
+          trigger: "refusal",
+          direction: "retry",
+          scope: "session",
+          original_model: "claude-opus-5-6",
+          fallback_model: "claude-opus-4-8",
+          request_id: null,
+          content: "Switched to Claude Opus 4.8",
+        }),
+      ],
+      code: "api_error",
+    },
+  ])("codes $name as $code", ({ after, code }) =>
     Effect.gen(function* () {
       const h = yield* makeClaudeHarness();
       yield* h.startTurn("Continue.");
       yield* h.claude.emitAll([
         F.assistantError("invalid_request", { stopReason: "refusal" }),
-        ...(replyAfter ? [F.assistantError("server_error")] : []),
+        ...after,
         F.result({
           result: "API Error: Opus 5.6's safeguards flagged this message.",
           isError: true,
