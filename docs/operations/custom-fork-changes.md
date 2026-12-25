@@ -757,8 +757,9 @@ and opens it on the reply's next block. An empty comment takes its new chip back
   table row, its last cell), not with the last word.
 - `apps/web/src/components/chat/useCiteBlock.ts`: the click listener and
   `nextBlockCiter`. A `WeakMap` keyed by timeline viewport hands the composer's
-  chip that timeline's `onCite`, so side chats and pop-outs work and
-  `ChatView.tsx` is untouched.
+  chip that timeline's `onCite`, so `ChatView.tsx` is untouched. That `onCite`
+  writes into its own chat's composer, so a chip in a side chat that cites the
+  main chat only saves.
 - `AssistantSelectionToolbar.tsx` calls the hook. `AssistantCitationCommentEditor.tsx`
   adds `onSubmitAndCiteNext`, its key and the Save tooltip's second string;
   `AssistantCitationChip.tsx` saves or removes the chip and then cites. While it
@@ -768,7 +769,7 @@ and opens it on the reply's next block. An empty comment takes its new chip back
   `ComposerPromptEditorTiptap.tsx` take `focusComposer`, since `chain.focus()`
   lands a frame later and would take focus from the next box.
 - `ChatView.browser.test.tsx` ("citing a whole block") covers the click, the chip
-  order, the empty comment and a reopened chip in the whole app.
+  order, the empty comment, a reopened chip and the side chat in the whole app.
   Upstream's chip test said Alt+Enter does nothing; the fork drops that line.
 - Mobile is not supported: both gestures need a mouse or a hardware keyboard.
 

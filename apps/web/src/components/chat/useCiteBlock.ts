@@ -10,6 +10,7 @@ import {
   type AssistantBlock,
 } from "~/lib/citeBlock";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
+import { isInSideChatPane } from "~/lib/sideChatPane";
 
 type Point = { x: number; y: number };
 
@@ -53,10 +54,13 @@ function revealBlock({ source, range }: AssistantBlock, viewport: HTMLElement) {
 export function nextBlockCiter(
   document: Document,
   citation: AssistantCitation,
+  chip: Element | null,
 ): (() => boolean) | null {
   const next = nextAssistantBlock(document, citation);
   const cite = next && blockCiters.get(next.viewport);
   if (!cite) return null;
+  // A side chat's chip can cite the main chat, whose onCite would write into the wrong draft.
+  if (isInSideChatPane(chip) !== isInSideChatPane(next.viewport)) return null;
   return () => {
     revealBlock(next.block, next.viewport);
     return cite(next.block);

@@ -989,6 +989,41 @@ Shall I start?`;
     await altClick("Three things need an answer.");
     await expect.element(comment).toHaveFocus();
   });
+
+  it("only saves a side chat's chip that cites the main chat", async () => {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    await using _viewport = {
+      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+    };
+    await page.viewport(1400, 900);
+    const parent = withReply(threadWithHistory("cite-parent", 1));
+    const side = { ...threadWithHistory("cite-side", 1), sideChatOf: parent.id };
+    const parentRef = scopeThreadRef(ENVIRONMENT_ID, parent.id);
+    const sideRef = scopeThreadRef(ENVIRONMENT_ID, side.id);
+    using _environment = installFakeEnvironment([parent, side], { acceptCommands: true });
+    await using _app = await openApp(`/${ENVIRONMENT_ID}/${parent.id}`);
+    await altClick("Three things need an answer.");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(comment).not.toBeInTheDocument();
+    const { setPrompt } = useComposerDraftStore.getState();
+    act(() => {
+      setPrompt(sideRef, readComposerDraftPrompt(parentRef) ?? "");
+      setPrompt(parentRef, "");
+      useRightPanelStore.getState().openThread(parentRef, side.id);
+    });
+
+    const pane = page.getByTestId("side-thread-pane");
+    await userEvent.click(pane.getByRole("button", { name: "Add comment to citation" }));
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("one{Alt>}{Enter}{/Alt}");
+    await expect.element(comment).not.toBeInTheDocument();
+    await expect.element(pane.getByTestId("composer-editor")).toHaveFocus();
+    expect(chipsIn(readComposerDraftPrompt(sideRef))).toEqual([
+      ["Three things need an answer.", "one"],
+    ]);
+    expect(readComposerDraftPrompt(parentRef)).toBe("");
+  });
 });
 
 it("accepts a suggested prompt when clicking the Tab hint", async () => {

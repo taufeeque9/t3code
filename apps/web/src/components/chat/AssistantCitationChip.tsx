@@ -248,6 +248,7 @@ export function AssistantCitationChip({
   const draftCommentRef = useRef<string | null>(null);
   const editorRef = useRef<AssistantCitationCommentEditorHandle>(null);
   const citingNextRef = useRef(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [voiceSetupOpen, setVoiceSetupOpen] = useState(false);
   const [unavailableSourceAnchor, setUnavailableSourceAnchor] =
     useState<AssistantCitationSourceAnchor | null>(null);
@@ -352,6 +353,7 @@ export function AssistantCitationChip({
           }}
         >
           <PopoverTrigger
+            ref={triggerRef}
             aria-label={citation.comment ? gt`Edit citation comment` : gt`Add comment to citation`}
             data-citation-comment-trigger="true"
             render={<ContextChipAction />}
@@ -447,7 +449,7 @@ export function AssistantCitationChip({
                     }
                   : {})}
                 onSubmitAndCiteNext={(comment) => {
-                  const citeNext = nextBlockCiter(view.document, citation);
+                  const citeNext = nextBlockCiter(view.document, citation, triggerRef.current);
                   if (commentEditor.onCancel && !comment.trim()) {
                     commentEditor.onCancel(citeNext === null);
                   } else if (!commentEditor.onSave(comment)) {
