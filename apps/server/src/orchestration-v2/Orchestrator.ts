@@ -3071,7 +3071,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (
         options?.userStarted !== true &&
         options?.queuedRunId === undefined &&
-        (yield* runAwaitingRefusalFallback(projection.runs)) !== undefined
+        (yield* runAwaitingRefusalFallback(projection)) !== undefined
       )
         return;
 
@@ -9762,7 +9762,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const refusedRun =
       command.restartContinuationOfRunId === undefined &&
       modelSelection.model === projection.thread.modelSelection.model
-        ? yield* runAwaitingRefusalFallback(projection.runs).pipe(mapDispatchError(command))
+        ? yield* runAwaitingRefusalFallback(projection)
         : undefined;
     const queueBehindRun =
       activeRun ?? worktreeMissingRun ?? steerFollowUpSource ?? deferredRun ?? refusedRun;
@@ -17841,28 +17841,44 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const isPendingRestartContinuation = (effect: EffectOutbox.OrchestrationEffectV2) =>
     effect.status === "pending" || effect.status === "running";
 
-  const awaitsRefusalFallback = (run: OrchestrationV2Run) =>
-    getRestartContinuation(run).pipe(
-      Effect.map(
-        Option.exists(
-          (effect) =>
-            isPendingRestartContinuation(effect) &&
-            effect.request.type === "provider-runtime.continue" &&
-            effect.request.refusalFallback === true,
-        ),
+  /** Never fails: with no fallback configured, or its record unreadable, a run ends as it always has. */
+  const awaitsRefusalFallback = Effect.fnUntraced(
+    function* (run: OrchestrationV2Run) {
+      if (run.status !== "failed") return false;
+      if ((yield* serverSettings.getSettings).refusalFallbackModelSelection === null) return false;
+      return Option.exists(
+        yield* getRestartContinuation(run),
+        (effect) =>
+          isPendingRestartContinuation(effect) &&
+          effect.request.type === "provider-runtime.continue" &&
+          effect.request.refusalFallback === true,
+      );
+    },
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Failed to read a pending refusal fallback", { cause }).pipe(
+        Effect.as(false),
       ),
-    );
+    ),
+  );
 
   const awaitsRestartContinuation = (run: OrchestrationV2Run) =>
     getRestartContinuation(run).pipe(Effect.map(Option.exists(isPendingRestartContinuation)));
 
+  /** The refused run whose fallback goes ahead of new work; none once Stop or a model pick ruled it out. */
   const runAwaitingRefusalFallback = Effect.fnUntraced(function* (
-    runs: ReadonlyArray<OrchestrationV2Run>,
+    projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs">,
   ) {
-    const executed = latestExecutedRun(runs);
-    return executed?.status === "failed" && (yield* awaitsRefusalFallback(executed))
-      ? executed
-      : undefined;
+    const executed = latestExecutedRun(projection.runs);
+    if (
+      executed === null ||
+      executed.modelSelection.model !== projection.thread.modelSelection.model ||
+      !(yield* awaitsRefusalFallback(executed))
+    )
+      return undefined;
+    const stopped = yield* projectionStore
+      .hasRunInterruptRequest(executed.threadId, executed.id)
+      .pipe(Effect.orElseSucceed(() => true));
+    return stopped ? undefined : executed;
   });
 
   /** A run that starts instead of a pending fallback must not wait behind its retry delay. */
@@ -17870,17 +17886,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
   ) {
-    const starts = (yield* Ref.get(events)).some(
-      (event) => event.type === "run.created" && event.payload.status !== "queued",
-    );
-    if (!starts || command.restartContinuationOfRunId !== undefined) return undefined;
+    if (
+      command.restartContinuationOfRunId !== undefined ||
+      !(yield* Ref.get(events)).some(
+        (event) => event.type === "run.created" && event.payload.status !== "queued",
+      ) ||
+      (yield* serverSettings.getSettings.pipe(Effect.orDie)).refusalFallbackModelSelection === null
+    )
+      return undefined;
     const { runs } = yield* projectionStore
       .getThreadRecords(command.threadId, ["runs"], {
         runStatuses: ["preparing"],
         includeLatestExecutedRun: true,
       })
       .pipe(mapDispatchError(command));
-    return (yield* runAwaitingRefusalFallback(runs).pipe(mapDispatchError(command))) === undefined
+    const executed = latestExecutedRun(runs);
+    return executed === null || !(yield* awaitsRefusalFallback(executed))
       ? undefined
       : {
           effectTypes: ["provider-runtime.continue" as const],
@@ -20699,7 +20720,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
       }
       // The fallback run goes ahead of the queue; a declined one leaves the queue to this run.
-      const awaitingFallback = run.status === "failed" && (yield* awaitsRefusalFallback(run));
+      const awaitingFallback = yield* awaitsRefusalFallback(run);
       if (awaitingFallback) yield* reactAfterRefusalFallback(stored);
       if (terminal && !awaitingCapture && !awaitingFallback) {
         yield* threadDispatch

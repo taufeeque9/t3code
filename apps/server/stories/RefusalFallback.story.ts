@@ -361,4 +361,23 @@ describe("Spec: Safeguard refusal fallback", () => {
       Story.runs(t, ["failed", "failed", "completed"]),
     );
   });
+
+  it.effect.each([
+    { ruledOut: "Stop", model: codexModel.model },
+    { ruledOut: "a model pick", model: "gpt-6.2-astra" },
+  ])("a message sent after $ruledOut ruled the retry out starts at once", ({ model }) => {
+    const t = Thread.ref(`ruled-out-${model}`);
+    const picked = { ...codexModel, model };
+    return story(
+      Story.runningTurn(t, "audit the parser"),
+      refused(t),
+      ...refusedStart(t),
+      Story.when(model === codexModel.model ? Thread.stop(t) : Thread.setModel(t, picked)),
+      Story.when(Thread.send(t, "LATE")),
+      Story.turnStarts(t, /LATE/, { provider: codex, model }),
+      Story.emit(Provider.turnCompleted(t)),
+      Story.advance("5 minutes"),
+      Story.runs(t, ["failed", "failed", "completed"]),
+    );
+  });
 });
