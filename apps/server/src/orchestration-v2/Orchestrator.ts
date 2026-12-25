@@ -3919,6 +3919,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const detachReason = freshContext
         ? FRESH_CONTEXT_DETACH_REASON
         : "Provider or model selection changed.";
+      yield* cancelSupersededRefusalFallback(failedRun);
       yield* writeSystemEvents(
         [
           ...(selectionChanged
@@ -17875,30 +17876,53 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     reason: "Newer input took the thread over from the refusal fallback.",
   };
 
-  /**
-   * The refused run whose fallback goes ahead of new work. Once Stop or a model pick ruled the
-   * fallback out there is none, and its retry delay must not hold up the work that starts instead.
-   */
+  /** The refused run whose fallback goes ahead of new work; none once Stop or a model pick ruled it out. */
   const runAwaitingRefusalFallback = Effect.fnUntraced(function* (
     projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs">,
   ) {
     const executed = latestExecutedRun(projection.runs);
-    if (executed === null || !(yield* awaitsRefusalFallback(executed))) return undefined;
-    const ruledOut =
+    if (
+      executed === null ||
       !sameModelAndInstance(executed.modelSelection, projection.thread.modelSelection) ||
-      (yield* projectionStore
-        .hasRunInterruptRequest(executed.threadId, executed.id)
-        .pipe(Effect.orElseSucceed(() => true)));
-    if (!ruledOut) return executed;
-    yield* effectOutbox
-      .cancelUnsettled({ threadId: executed.threadId, ...SUPERSEDED_REFUSAL_FALLBACK })
-      .pipe(
-        Effect.flatMap(effectOutbox.signalCancellations),
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Failed to cancel a superseded refusal fallback", { cause }),
-        ),
+      !(yield* awaitsRefusalFallback(executed))
+    )
+      return undefined;
+    // The continuation checks for a Stop again before it starts.
+    const stopped = yield* projectionStore
+      .hasRunInterruptRequest(executed.threadId, executed.id)
+      .pipe(Effect.orElseSucceed(() => false));
+    return stopped ? undefined : executed;
+  });
+
+  /** Queued work starts instead of a pending fallback, whose retry delay would hold it up. */
+  const cancelSupersededRefusalFallback = Effect.fnUntraced(
+    function* (refusedRun: OrchestrationV2Run | null) {
+      if (refusedRun === null || !(yield* awaitsRefusalFallback(refusedRun))) return;
+      yield* effectOutbox.signalCancellations(
+        yield* effectOutbox.cancelUnsettled({
+          threadId: refusedRun.threadId,
+          ...SUPERSEDED_REFUSAL_FALLBACK,
+        }),
       );
-    return undefined;
+    },
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Failed to cancel a superseded refusal fallback", { cause }),
+    ),
+  );
+
+  const pendingRefusalFallbackCancellation = Effect.fnUntraced(function* (
+    command: OrchestrationV2ServerCommand & { readonly threadId: ThreadId },
+  ) {
+    const { runs } = yield* projectionStore
+      .getThreadRecords(command.threadId, ["runs"], {
+        runStatuses: ["preparing"],
+        includeLatestExecutedRun: true,
+      })
+      .pipe(mapDispatchError(command));
+    const executed = latestExecutedRun(runs);
+    return executed === null || !(yield* awaitsRefusalFallback(executed))
+      ? undefined
+      : SUPERSEDED_REFUSAL_FALLBACK;
   });
 
   /** A run that starts instead of a pending fallback must not wait behind its retry delay. */
@@ -17915,16 +17939,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ?.refusalFallbackModelSelection == null
     )
       return undefined;
-    const { runs } = yield* projectionStore
-      .getThreadRecords(command.threadId, ["runs"], {
-        runStatuses: ["preparing"],
-        includeLatestExecutedRun: true,
-      })
-      .pipe(mapDispatchError(command));
-    const executed = latestExecutedRun(runs);
-    return executed === null || !(yield* awaitsRefusalFallback(executed))
-      ? undefined
-      : SUPERSEDED_REFUSAL_FALLBACK;
+    return yield* pendingRefusalFallbackCancellation(command);
   });
 
   const restartBlocksAutoSettlement = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
@@ -19669,7 +19684,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         break;
       case "thread.stop":
-        cancelUnsettledEffects = yield* dispatchThreadStop(command, events, effects);
+        cancelUnsettledEffects =
+          (yield* dispatchThreadStop(command, events, effects)) ??
+          (yield* pendingRefusalFallbackCancellation(command));
         break;
       case "queued-message.promote-to-steer":
         cancelUnsettledEffects = yield* dispatchQueuedMessagePromoteToSteer(

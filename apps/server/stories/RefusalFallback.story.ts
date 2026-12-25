@@ -408,4 +408,22 @@ describe("Spec: Safeguard refusal fallback", () => {
       Story.runs(t, ["failed", "failed", "completed", "completed"]),
     );
   });
+
+  it.effect("a rejected message leaves a waiting retry in place", () => {
+    const t = Thread.ref("retry-rejected-send");
+    return story(
+      Story.runningTurn(t, "audit the parser"),
+      refused(t),
+      ...refusedStart(t),
+      Story.when(Thread.setModel(t, claudeModel)),
+      Story.when(Thread.send(t, "/goal pause")),
+      Story.rejected("OrchestratorDispatchError", /goal/i),
+      Story.when(Thread.setModel(t, codexModel)),
+      Story.advance("1 minute"),
+      Story.call(codex.unloadThread, { threadId: t }),
+      Story.succeed(codex.unloadThread),
+      Story.turnStarts(t, /audit the parser/, { provider: codex, model: codexModel.model }),
+      Story.emit(Provider.turnCompleted(t)),
+    );
+  });
 });
