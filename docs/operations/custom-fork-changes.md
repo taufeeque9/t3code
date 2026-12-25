@@ -162,7 +162,7 @@ a session or weekly window, with a button that switches to another account.
 - `apps/web/src/components/chat/useComposerSelection.ts`: upstream's
   `onProviderModelSelect` takes `modelOptions`, since a pick on another account
   otherwise takes the options last used there; tested in
-  `useComposerSelection.browser.test.tsx`
+  `apps/web/src/components/usage/useLimitWarningBanner.browser.test.tsx`
 
 The web/desktop warning follows the composer's selected account and model. It reads
 the pick itself: ChatView's `activeProviderInstanceId` keeps a started thread on
@@ -185,9 +185,11 @@ do not offer each other in turn). It changes only the composer's account, keepin
 model and options, and sends nothing. Like any pick in the model picker, it is
 remembered for new threads. It is absent for a multi-model draft, a
 connection that cannot change threads, or a thread that cannot move to another
-instance, and disabled during a send. When the switch will end the session's
-background work ("Claude multi-account support"), its tooltip says so. Upstream's
-picker gives no such warning.
+instance, and disabled during a send. A click while the composer's Resume is in
+flight does nothing. When the next message on the new account will end the session's
+background work ("Claude multi-account support"), its tooltip says so. Background
+commands started by a turn that is still running are not counted, because the
+client lists them as that turn's own work. Upstream's picker gives no such warning.
 
 After a usage-limit failure, upstream's recovery banner sits above this one.
 Switching removes only this one; the recovery banner stays until the next run
