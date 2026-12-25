@@ -72,7 +72,11 @@ const hubAnswers: Record<string, unknown> = {
   "/api/tree?project=studies": {
     entries: [treeEntry("demo/2026-01-04-curves", "Learning curves", "2026-01-05T10:00:00+00:00")],
   },
-  "/api/unseen": { notes: [], studies: ["demo/2026-01-04-curves", "demo/not-linked"] },
+  "/api/unseen": {
+    notes: ["demo/2026-01-02-plan/note.md", "demo/2026-01-02-empty/note.md"],
+    studies: ["demo/2026-01-04-curves", "demo/not-linked"],
+  },
+  "/api/instance": { instance: "demo", tailnet: "https://hub-tailnet.test" },
 };
 
 /** Reads a thread's links while the hub answers `hubAnswers`, but for the overridden paths. */
@@ -86,7 +90,7 @@ const readLinks = (
     const texts = [
       [
         linkingThread,
-        "Empty: http://other-hub.test/?project=notes&path=demo/2026-01-02-empty/note.md",
+        "Empty: https://hub-tailnet.test/?project=notes&path=demo/2026-01-02-empty/note.md",
       ],
       [
         linkingThread,
@@ -145,18 +149,18 @@ const gone = {
 const empty = {
   project: "notes",
   path: "demo/2026-01-02-empty/note.md",
-  url: "http://other-hub.test/?project=notes&path=demo%2F2026-01-02-empty%2Fnote.md",
+  url: "https://hub-tailnet.test/?project=notes&path=demo%2F2026-01-02-empty%2Fnote.md",
 };
 const planFacts = { title: "Plan: what to try first", updatedAt: "2026-01-03T10:00:00Z" };
 const curvesFacts = { title: "Learning curves", updatedAt: "2026-01-05T10:00:00+00:00" };
 
-it.effect("adds the hub's title, last change and unseen mark to the pages it has", () =>
+it.effect("adds title and last change to the hub's pages, and unseen to links that open it", () =>
   Effect.gen(function* () {
     expect(yield* readLinks(linkingThread)).toEqual([
       { ...plan, ...planFacts },
       { ...curves, ...curvesFacts, unseen: true },
       gone,
-      empty,
+      { ...empty, unseen: true },
     ]);
   }),
 );
@@ -170,12 +174,18 @@ it.effect("keeps the links and what the hub did answer when it fails or stalls",
       gone,
       empty,
     ]);
+    expect(yield* readLinks(linkingThread, { "/api/instance": failed })).toEqual([
+      { ...plan, ...planFacts },
+      { ...curves, ...curvesFacts, unseen: true },
+      gone,
+      empty,
+    ]);
     const unreadable = Effect.sync(() => Response.json({ entries: "none" }));
     expect(yield* readLinks(linkingThread, { "/api/tree?project=notes": unreadable })).toEqual([
       plan,
       { ...curves, ...curvesFacts, unseen: true },
       gone,
-      empty,
+      { ...empty, unseen: true },
     ]);
     const asked = yield* Queue.unbounded<void>();
     const never = Queue.offer(asked, undefined).pipe(Effect.andThen(Effect.never));
@@ -183,8 +193,9 @@ it.effect("keeps the links and what the hub did answer when it fails or stalls",
       "/api/tree?project=notes": never,
       "/api/tree?project=studies": never,
       "/api/unseen": never,
+      "/api/instance": never,
     }).pipe(Effect.forkChild);
-    yield* Queue.takeN(asked, 3);
+    yield* Queue.takeN(asked, 4);
     yield* TestClock.adjust("2 seconds");
     expect(yield* Fiber.join(stalled)).toEqual([plan, curves, gone, empty]);
   }),

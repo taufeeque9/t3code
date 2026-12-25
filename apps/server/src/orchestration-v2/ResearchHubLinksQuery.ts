@@ -157,15 +157,17 @@ const make = Effect.gen(function* () {
     );
 
   /**
-   * Adds what the hub says of each page, matched by project and path whatever host the link
-   * names, since hubs on several machines serve the same pages. What it does not answer is left out.
+   * Adds what the hub says of each page; what it does not answer is left out. Titles and times
+   * match by project and path whatever host the link names, since hubs on several machines serve
+   * the same pages. Each hub records only its own opens, so only a link to this hub, whose reading
+   * clears the mark, gets one.
    */
   const describeLinks = Effect.fn("ResearchHubLinksQuery.describeLinks")(function* (
     links: ReadonlyArray<OrchestrationV2ResearchHubLink>,
   ) {
     if (links.length === 0) return links;
     const linkedProjects = [...new Set(links.map((link) => link.project))];
-    const [trees, unseen] = yield* Effect.all(
+    const [trees, unseen, instance] = yield* Effect.all(
       [
         Effect.forEach(
           linkedProjects,
@@ -179,10 +181,16 @@ const make = Effect.gen(function* () {
           { concurrency: "unbounded" },
         ),
         askHub("/api/unseen", HubUnseen),
+        askHub("/api/instance", HubInstance),
       ],
       { concurrency: "unbounded" },
     );
     const pages = new Map(trees);
+    const hubOrigins = [hubUrl, instance?.tailnet].map((url) => url && URL.parse(url)?.origin);
+    const opensThisHub = (link: OrchestrationV2ResearchHubLink) => {
+      const { hostname, origin } = new URL(link.url);
+      return isLoopbackHost(hostname) || hubOrigins.includes(origin);
+    };
     return links.map((link): OrchestrationV2ResearchHubLink => {
       const page = pages.get(link.project)?.get(link.path);
       const title = page?.title?.trim();
@@ -190,7 +198,9 @@ const make = Effect.gen(function* () {
         ...link,
         ...(title ? { title } : {}),
         ...(page?.updated ? { updatedAt: page.updated } : {}),
-        ...(unseen?.[link.project].includes(link.path) ? { unseen: true } : {}),
+        ...(unseen?.[link.project].includes(link.path) && opensThisHub(link)
+          ? { unseen: true }
+          : {}),
       };
     });
   });

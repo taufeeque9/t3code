@@ -836,9 +836,10 @@ the client has not loaded, so it does not take scrolling to find.
   several. `hub://` references are not matched. The same read then asks the hub
   at `HUB_URL` (GET only, 2 seconds at most) for each page's title, last change
   and whether someone else changed it since the user last opened it. Pages match
-  by project and path, not host, since the hubs serve copies of the same pages;
-  the mark is about opens on the hub this server reaches. A hub that is down or
-  lacks the page leaves the link as it was, named by its folder.
+  by project and path, not host, since the hubs serve copies of the same pages.
+  Each hub knows only its own opens, so only a link to this hub (loopback, the
+  `HUB_URL` origin or the tailnet origin it advertises) gets the mark. A hub that
+  is down or lacks the page leaves the link as it was, named by its folder.
 - Contracts, RPC registration, auth scope and instrumentation rows beside
   `getNativeChildWork`; the layer in `server.ts`; the handler in `ws.ts`.
 - `researchHubLinks` in `packages/client-runtime/src/state/orchestration.ts`.
