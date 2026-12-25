@@ -17865,6 +17865,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       : undefined;
   });
 
+  /** A run that starts instead of a pending fallback must not wait behind its retry delay. */
+  const supersededRefusalFallback = Effect.fnUntraced(function* (
+    command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+  ) {
+    const starts = (yield* Ref.get(events)).some(
+      (event) => event.type === "run.created" && event.payload.status !== "queued",
+    );
+    if (!starts || command.restartContinuationOfRunId !== undefined) return undefined;
+    const { runs } = yield* projectionStore
+      .getThreadRecords(command.threadId, ["runs"], {
+        runStatuses: ["preparing"],
+        includeLatestExecutedRun: true,
+      })
+      .pipe(mapDispatchError(command));
+    return (yield* runAwaitingRefusalFallback(runs).pipe(mapDispatchError(command))) === undefined
+      ? undefined
+      : {
+          effectTypes: ["provider-runtime.continue" as const],
+          reason: "A newer message took the thread over from the refusal fallback.",
+        };
+  });
+
   const restartBlocksAutoSettlement = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
     const continuation = yield* getRestartContinuation(run);
     if (Option.isSome(continuation)) return isPendingRestartContinuation(continuation.value);
@@ -19539,7 +19562,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 text: guestSend.text,
                 context: { version: 1 as const, records: [], guest: guestSend.guest },
               };
-        cancelUnsettledEffects = yield* dispatchMessage(dispatched, events, effects);
+        cancelUnsettledEffects =
+          (yield* dispatchMessage(dispatched, events, effects)) ??
+          (yield* supersededRefusalFallback(dispatched, events));
         yield* recordSubagentFollowup(dispatched, events).pipe(mapDispatchError(command));
         break;
       }

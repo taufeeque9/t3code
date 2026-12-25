@@ -346,4 +346,19 @@ describe("Spec: Safeguard refusal fallback", () => {
       );
     },
   );
+
+  it.effect("a message for another model starts at once instead of a waiting retry", () => {
+    const t = Thread.ref("retry-overtaken");
+    const picked = { ...codexModel, model: "gpt-6.2-astra" };
+    return story(
+      Story.runningTurn(t, "audit the parser"),
+      refused(t),
+      ...refusedStart(t),
+      Story.when(Thread.send(t, "summarize instead", { modelSelection: picked })),
+      Story.turnStarts(t, /summarize instead/, { provider: codex, model: picked.model }),
+      Story.emit(Provider.turnCompleted(t)),
+      Story.advance("5 minutes"),
+      Story.runs(t, ["failed", "failed", "completed"]),
+    );
+  });
 });
