@@ -833,14 +833,21 @@ the client has not loaded, so it does not take scrolling to find.
   `orchestration.getResearchHubLinks` read. It matches any host whose URL has
   `project=notes|studies` and a `path`, so `hub.localhost`, loopback ports and
   tailnet hosts all count, and prefers a non-loopback host for a page seen on
-  several. `hub://` references are not matched.
+  several. `hub://` references are not matched. The same read then asks the hub
+  at `HUB_URL` (GET only, 2 seconds at most) for each page's title, last change
+  and whether someone else changed it since the user last opened it. Pages match
+  by project and path, not host, since the hubs serve copies of the same pages;
+  the mark is about opens on the hub this server reaches. A hub that is down or
+  lacks the page leaves the link as it was, named by its folder.
 - Contracts, RPC registration, auth scope and instrumentation rows beside
   `getNativeChildWork`; the layer in `server.ts`; the handler in `ws.ts`.
 - `researchHubLinks` in `packages/client-runtime/src/state/orchestration.ts`.
 - `apps/web/src/components/chat/ThreadResearchHubPanel.tsx`, its
   `researchHub` entry in upstream's reorderable `THREAD_DETAILS_BLOCKS`
   (`threadDetailsItems.ts`), its block in `ThreadDetailsPanel.tsx`, and its list
-  selector in `ThreadDetailsCard.tsx`.
+  selector in `ThreadDetailsCard.tsx`. It asks again when the thread settles a
+  message and when its window regains focus, since reading a page in the hub
+  sends nothing here.
   Web and desktop only.
 
 **On conflict:** keep the rows next to their `getNativeChildWork` neighbours.

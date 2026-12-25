@@ -256,7 +256,7 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       staleTimeMs: 0,
       idleTtlMs: 0,
     }),
-    // Readers refresh it when the thread settles a message.
+    // Readers refresh it when the thread settles a message or their window regains focus.
     researchHubLinks: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:research-hub-links",
       tag: ORCHESTRATION_V2_WS_METHODS.getResearchHubLinks,
