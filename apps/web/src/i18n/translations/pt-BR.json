@@ -4316,6 +4316,7 @@
   "392f151cfaf9c7cc": "Enter para salvar o comentário da citação; Command/Ctrl+Enter para salvar e enviar; Shift+Enter para nova linha.",
   "719979312f837062": "Adicione um comentário opcional...",
   "5faaba2f94d48413": "Encurtar comentário",
+  "9d2672e0935436a4": ["Salvar no editor (", ["shortcut"], ") ou salvar e citar o próximo (", ["nextShortcut"], ")"],
   "49e356fb6a8bc6f1": ["Salvar no editor (", ["shortcut"], ")"],
   "b667ece21d884a48": ["Salvar e enviar (", ["shortcut"], ")"],
   "5b77aa0071e5b735": "Enviar",

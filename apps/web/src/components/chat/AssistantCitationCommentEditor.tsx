@@ -52,6 +52,7 @@ export function AssistantCitationCommentEditor({
   speechTarget,
   onSubmit,
   onSubmitAndSend,
+  onSubmitAndCiteNext,
   onCancel,
   onDraftChange,
   onVoiceSetupOpenChange,
@@ -62,6 +63,8 @@ export function AssistantCitationCommentEditor({
   speechTarget?: AssistantCitationSpeechTarget | undefined;
   onSubmit: (comment: string) => boolean;
   onSubmitAndSend?: (comment: string) => boolean;
+  /** Saves, then opens the box on the next block of the same reply. */
+  onSubmitAndCiteNext?: (comment: string) => boolean;
   onCancel: () => void;
   onDraftChange?: (comment: string) => void;
   onVoiceSetupOpenChange?: (open: boolean) => void;
@@ -145,6 +148,7 @@ export function AssistantCitationCommentEditor({
   const submitDisabled = speech.preparing || (commentTooLong && !speech.blocksSubmission);
   const saveShortcut = "↵";
   const sendShortcut = isMacPlatform(navigator.platform) ? "⌘↵" : "Ctrl+↵";
+  const citeNextShortcut = isMacPlatform(navigator.platform) ? "⌥↵" : "Alt+↵";
   const canSend = onSubmitAndSend !== undefined && !commentTooLong;
   const submit = () => {
     speech.submitAfterDictation((text) => {
@@ -157,6 +161,13 @@ export function AssistantCitationCommentEditor({
     speech.submitAfterDictation((text) => {
       if (mountedRef.current && text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) {
         (onSubmitAndSend ?? onSubmit)(text);
+      }
+    });
+  };
+  const submitAndCiteNext = () => {
+    speech.submitAfterDictation((text) => {
+      if (mountedRef.current && text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) {
+        onSubmitAndCiteNext?.(text);
       }
     });
   };
@@ -211,6 +222,19 @@ export function AssistantCitationCommentEditor({
               } else {
                 submit();
               }
+            } else if (
+              onSubmitAndCiteNext &&
+              event.key === "Enter" &&
+              event.altKey &&
+              !event.shiftKey &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.nativeEvent.isComposing &&
+              event.keyCode !== 229
+            ) {
+              event.preventDefault();
+              // Holding the key must not run through the reply.
+              if (!event.repeat) submitAndCiteNext();
             }
           }}
         />
@@ -262,7 +286,11 @@ export function AssistantCitationCommentEditor({
             </Button>
             <SharedTooltipTrigger
               disabled={commentTooLong}
-              label={gt`Save to composer (${{ shortcut: saveShortcut }})`}
+              label={
+                onSubmitAndCiteNext
+                  ? gt`Save to composer (${{ shortcut: saveShortcut }}), or save and cite next (${{ nextShortcut: citeNextShortcut }})`
+                  : gt`Save to composer (${{ shortcut: saveShortcut }})`
+              }
               render={
                 <Button
                   size="xs"

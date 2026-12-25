@@ -4352,6 +4352,7 @@
   "392f151cfaf9c7cc": "Enter para guardar el comentario de la cita; Command/Ctrl+Enter para guardar y enviar; Shift+Enter para una línea nueva.",
   "719979312f837062": "Añade un comentario opcional...",
   "5faaba2f94d48413": "Acortar comentario",
+  "9d2672e0935436a4": ["Guardar en el editor (", ["shortcut"], ") o guardar y citar el siguiente (", ["nextShortcut"], ")"],
   "49e356fb6a8bc6f1": ["Guardar en el editor (", ["shortcut"], ")"],
   "b667ece21d884a48": ["Guardar y enviar (", ["shortcut"], ")"],
   "5b77aa0071e5b735": "Enviar",

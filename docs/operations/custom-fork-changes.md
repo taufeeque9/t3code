@@ -742,6 +742,39 @@ per-device rule list, each rule with its own color.
 mechanism and keep the per-rule colors and negation guards. A change to `wordsHast` or `parseOptions` only needs the
 `highlight` option re-applied.
 
+### Chat: cite a whole block
+
+Answering a reply point by point meant selecting each passage before Cite.
+Option/Alt-click on a paragraph, heading, list item, table row or code block
+opens upstream's comment box on all of it, and Option/Alt+Enter in the box saves
+and opens it on the reply's next block. An empty comment takes its new chip back.
+
+- `apps/web/src/lib/citeBlock.ts` and its test: which block a click means (the
+  innermost; a list item stops at whatever is nested in it), and the next block
+  after a citation. Both capture through upstream's `captureAssistantTextSelection`,
+  whose `selection` parameter is typed as the three members it reads. The anchor's
+  `wholeBlock` lines the box up with the block's left edge, not its last word.
+- `apps/web/src/components/chat/useCiteBlock.ts`: the click listener and
+  `nextBlockCiter`. A `WeakMap` keyed by timeline viewport hands the composer's
+  chip that timeline's `onCite`, so side chats and pop-outs work and
+  `ChatView.tsx` is untouched.
+- `AssistantSelectionToolbar.tsx` calls the hook. `AssistantCitationCommentEditor.tsx`
+  adds `onSubmitAndCiteNext`, its key and the Save tooltip's second string;
+  `AssistantCitationChip.tsx` saves or removes the chip and then cites. While it
+  steps, `finalFocus` must not run `onRestoreFocus`: that moves the caret back
+  behind the older chip, and the following chips land out of order. For the same
+  reason `onRemove` in `ComposerPromptEditorTiptap.tsx` takes `focusComposer`:
+  its `chain.focus()` lands a frame later and would take focus from the next box.
+- `ChatView.browser.test.tsx` ("citing a whole block") covers the click, the chip
+  order and the empty comment in the whole app. Upstream's chip test said Alt+Enter
+  does nothing; the fork drops that line.
+- Mobile is not supported: both gestures need a mouse or a hardware keyboard.
+
+**On conflict:** take upstream's citing code and re-apply the hook call, the key
+and the chip's `onSubmitAndCiteNext`. If upstream changes how the caret returns
+after the comment box closes, keep the chip-order test passing. Retire it if
+upstream cites whole blocks.
+
 ### Desktop: client settings follow edits to their file
 
 Upstream's desktop app reads `client-settings.json` once per renderer and
