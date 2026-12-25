@@ -396,6 +396,32 @@ to provider Stop events, Codex final-answer deduplication, and linked wait
 metadata against the regression fixtures. `apps/server/stories/stop-hook-delegated-result.story.ts` covers
 the wake's report cut.
 
+### Delegated turns: an early usage reset
+
+Redeeming a reset credit opens an account hours before the reset its failure named, but
+upstream kept every delegated turn on it at "starting" until that reset. `DelegateLaunches`
+lifts a hold early only on a complete usage read, and nothing asks for one: the interval read
+needs a client in the foreground, a succeeding root turn was not reported to the gate, and
+Claude's "allowed" events carry their numbers only in `unifiedWindows`, which T3 does not read.
+
+While an account holds delegated turns, the fork reads its usage again: 5 minutes after the
+hold was last confirmed, or 1 minute after when a turn has succeeded on the account since.
+The read only supplies the report. Upstream's `reconcileQuota` still decides, so an exhausted
+account stays held, per-model holds follow their own window, and the retry spacing is kept.
+A provider without `refreshUsage`, or with no usage windows, is held as before.
+
+- `apps/server/src/orchestration-v2/delegateHoldRecheck.ts`: when to read, and the read
+- `DelegateLaunches.ts`: `heldJob`, the call in `dispatch`, and `finish` taking the instance
+  and model that served a turn; `RunExecutionService.ts` passes them
+- one test in `EffectWorker.test.ts` ("held delegates start when the account opens …")
+
+Upstream's open #59794 covers part of this: a successful root turn drops a hold there only
+if no usage read has confirmed it, and T3 reads usage after every usage-limit failure.
+
+**On conflict:** keep upstream's gate and re-apply the call in `dispatch`. If #59794 lands,
+take its `served` argument to `finish` and set `servedAt` from it. Retire this when upstream
+reads usage itself, with no client connected, while delegated turns are held.
+
 ### Chat: fork from a user message
 
 Upstream forks only after an assistant response. A **Fork from here** button on

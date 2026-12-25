@@ -12,8 +12,11 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { VcsProcessExitError } from "@t3tools/contracts/vcs";
+import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import { claudeScopedWindowId } from "@t3tools/shared/usageLimits";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -23,13 +26,16 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as SqlError from "effect/sql/SqlError";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
@@ -195,6 +201,143 @@ it.effect(
         DelegateLaunches.layer.pipe(Layer.provide(ProviderInstanceRegistry.layerEmpty)),
       ),
     ),
+);
+
+it.effect("held delegates start when the account opens before its reset, with no client", () =>
+  Effect.gen(function* () {
+    const instanceId = ProviderInstanceId.make("claude");
+    const model = "claude-opus";
+    const modelWindow = claudeScopedWindowId("Opus");
+    const usage: { reads: number; exhausted: string | null } = { reads: 0, exhausted: null };
+    const reports = yield* PubSub.unbounded<ReadonlyArray<ServerProvider>>();
+    const resetsAt = DateTime.add(yield* DateTime.now, { hours: 11 });
+    const readSnapshot = Effect.map(DateTime.now, (now): ServerProvider => ({
+      instanceId,
+      driver: ProviderDriverKind.make("claudeAgent"),
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: DateTime.formatIso(now),
+      models: [],
+      slashCommands: [],
+      skills: [],
+      usageLimits: {
+        checkedAt: DateTime.formatIso(now),
+        windows: ["seven_day", modelWindow].map((id) => ({
+          id,
+          kind: "weekly",
+          label: id,
+          usedPercent: usage.exhausted === id ? 100 : 0,
+          resetsAt: DateTime.formatIso(resetsAt),
+        })),
+      },
+    }));
+    const readUsage = Effect.gen(function* () {
+      usage.reads++;
+      yield* PubSub.publish(reports, [yield* readSnapshot]);
+    });
+    const instance = {
+      instanceId,
+      driverKind: ProviderDriverKind.make("claudeAgent"),
+      snapshot: { getSnapshot: readSnapshot, refreshUsage: () => readUsage },
+    } as unknown as ProviderInstance;
+    const layer = DelegateLaunches.layer.pipe(
+      Layer.provide(
+        Layer.merge(
+          Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
+            getInstance: () => Effect.succeed(instance),
+          } as unknown as ProviderInstanceRegistry.ProviderInstanceRegistry["Service"]),
+          Layer.succeed(ProviderRegistry.ProviderRegistry, {
+            getProviders: Effect.succeed([]),
+            streamChanges: Stream.fromPubSub(reports),
+          } as unknown as ProviderRegistry.ProviderRegistry["Service"]),
+        ),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      const launches = yield* DelegateLaunches.DelegateLaunches;
+      const hitLimit = Effect.fnUntraced(function* (windowId: string) {
+        const now = yield* DateTime.now;
+        const resetAt = DateTime.formatIso(resetsAt);
+        usage.exhausted = windowId;
+        yield* launches.observe(
+          instanceId,
+          {
+            id: TurnItemId.make(`limit-${DateTime.toEpochMillis(now)}`),
+            providerThreadId,
+            startedAt: now,
+            updatedAt: now,
+            status: "failed",
+            failure: {
+              class: "usage_limit",
+              code: "api_error_429",
+              message: "Rate limit reached.",
+              retryable: true,
+              resetAt,
+            },
+          },
+          {
+            timedRetries: new Map(),
+            model,
+            modelCooldown: windowId === modelWindow ? { model, resetAt, windowId } : undefined,
+          },
+        );
+        // The ingestor reads usage after each usage-limit failure.
+        yield* TestClock.adjust("1 second");
+        yield* readUsage;
+        yield* TestClock.adjust(1);
+      });
+      const delegate = (attempt: string) =>
+        launches
+          .acquire(
+            instanceId,
+            threadId,
+            RunAttemptId.make(attempt),
+            { capacity: 1, release: Effect.void },
+            model,
+          )
+          .pipe(
+            Effect.flatMap((admission) => admission.valid),
+            Effect.scoped,
+            Effect.forkScoped,
+          );
+      const rootTurnSucceeds = Effect.sleep("1 second").pipe(
+        Effect.andThen(launches.finish(RunAttemptId.make("root"), true, { instanceId, model })),
+        Effect.forkScoped,
+        Effect.andThen(TestClock.adjust("2 seconds")),
+      );
+
+      yield* hitLimit("seven_day");
+      const afterRootTurn = yield* delegate("after-root-turn");
+      // A turn that was already running can still finish while the account is exhausted.
+      yield* rootTurnSucceeds;
+      yield* TestClock.adjust("2 minutes");
+      assert.isUndefined(afterRootTurn.pollUnsafe());
+      usage.exhausted = null;
+      yield* rootTurnSucceeds;
+      assert.isDefined(afterRootTurn.pollUnsafe());
+      assert.isTrue(yield* Fiber.join(afterRootTurn));
+      assert.strictEqual(usage.reads, 3);
+      yield* launches.finish(RunAttemptId.make("after-root-turn"), true);
+
+      yield* hitLimit(modelWindow);
+      const withoutTurns = yield* delegate("without-turns");
+      yield* TestClock.adjust("6 minutes");
+      assert.isUndefined(withoutTurns.pollUnsafe());
+      usage.exhausted = null;
+      yield* TestClock.adjust("5 minutes");
+      assert.isDefined(withoutTurns.pollUnsafe());
+      assert.isTrue(yield* Fiber.join(withoutTurns));
+      yield* launches.finish(RunAttemptId.make("without-turns"), true);
+
+      yield* hitLimit("seven_day");
+      const { reads } = usage;
+      yield* TestClock.adjust("1 hour");
+      assert.strictEqual(usage.reads, reads);
+    }).pipe(Effect.provide(layer));
+  }),
 );
 
 const lockedIndexMessage =
