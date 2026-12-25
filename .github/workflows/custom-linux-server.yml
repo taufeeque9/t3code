@@ -1,0 +1,78 @@
+name: Custom Linux server
+
+# The fork's `t3` server for Linux x64 machines, such as the swarm pods. Steps follow the
+# CLI archive parts of release.yml and release-desktop.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp, such as 0.1.18-custom.20261225.1
+        required: true
+        type: string
+  push:
+    branches: [linux-server]
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || '0.1.18-custom.20261225.1' }}
+
+jobs:
+  build:
+    name: Build Linux x64 server
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: true
+
+      - name: Align package versions
+        run: node scripts/update-release-package-versions.ts "$VERSION"
+
+      - name: Build server and web client
+        env:
+          T3CODE_TELEMETRY_CHANNEL: dev
+        run: vp run --filter t3 build
+
+      - name: Build resource monitor
+        run: |
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-unknown-linux-gnu
+          mkdir -p "$RUNNER_TEMP/resource-monitor/linux-x64"
+          cp native/resource-monitor/target/x86_64-unknown-linux-gnu/release/t3-resource-monitor "$RUNNER_TEMP/resource-monitor/linux-x64/"
+
+      - name: Build executable
+        env:
+          T3CODE_TELEMETRY_CHANNEL: dev
+        run: node apps/server/scripts/cli.ts build-exe --verbose
+
+      - name: Build archive
+        run: |
+          command -v patchelf || { sudo apt-get update && sudo apt-get install -y patchelf; }
+          node scripts/build-cli-archive.ts --platform linux --arch x64 --version "$VERSION" \
+            --resource-monitor-dir "$RUNNER_TEMP/resource-monitor" --output-dir release-cli
+
+      - name: Smoke-test archive
+        run: |
+          node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "$VERSION"
+          cd release-cli && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+
+      - name: Upload archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: t3-linux-x64
+          path: release-cli/*
+          if-no-files-found: error
+          compression-level: 0
