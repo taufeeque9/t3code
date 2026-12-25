@@ -153,14 +153,20 @@ history and collapses aliased homes. That behavior is no longer fork-owned.
 
 Upstream offers Usage → Limits and a recovery banner after a usage-limit failure,
 but no proactive warning before exhaustion. This warns in the thread at 95% of
-a session or weekly window.
+a session or weekly window, with a button that switches to another account.
 
 - `apps/web/src/components/usage/limitWarning.ts` and its test
 - `apps/web/src/components/usage/useLimitWarningBanner.tsx` builds the banner
 - `apps/web/src/components/ChatView.tsx`: calls the hook and stacks the banner
   first in `composerBannerItems`
+- `apps/web/src/components/chat/useComposerSelection.ts`: upstream's
+  `onProviderModelSelect` takes `modelOptions`, since a pick on another account
+  otherwise takes the options last used there; tested in
+  `useComposerSelection.browser.test.tsx`
 
-The web/desktop warning follows the composer's selected account and model.
+The web/desktop warning follows the composer's selected account and model. It reads
+the pick itself: ChatView's `activeProviderInstanceId` keeps a started thread on
+accounts with the same continuation key, while the composer accepts any account.
 Model-specific windows only warn for that model; shared windows always apply.
 Antigravity buckets are matched by family: Gemini models read the Gemini
 buckets, everything else the shared Claude and GPT ones.
@@ -171,6 +177,28 @@ available. Comparisons use providers and hubs in the thread's environment.
 Reads the existing config stream without extra requests, and re-renders when a
 reported window resets (`useNowAfterDeadlines`) instead of every minute. Dismissals lapse on
 rollover and when usage reaches 100%.
+
+"Switch to …" picks the best-ranked account the model picker would accept: a
+local login that is signed in and enabled for the project, offers the selected
+model, and has more left than the current account (so two nearly spent accounts
+do not offer each other in turn). It changes only the composer's account, keeping
+model and options, and sends nothing. Like any pick in the model picker, it is
+remembered for new threads. It is absent for a multi-model draft, a
+connection that cannot change threads, or a thread that cannot move to another
+instance, and disabled during a send. When the switch will end the session's
+background work ("Claude multi-account support"), its tooltip says so. Upstream's
+picker gives no such warning.
+
+After a usage-limit failure, upstream's recovery banner sits above this one.
+Switching removes only this one; the recovery banner stays until the next run
+starts. The two kinds of Resume use different accounts:
+
+- The composer's Resume button sends the composer's selection, so it continues on
+  the account just picked.
+- The recovery banner's "Resume at reset" and "Resume now" are dispatched by the
+  server (`UsageLimitRecoveryWorker.ts`) on the thread's stored account. A pick of
+  another account is stored only when a message or the composer's Resume is sent
+  (`useApplyThreadModelPick.ts`), so until then they run on the old account.
 
 **On conflict:** retain model filtering and account availability on top of an
 upstream warning if it lacks them; compare before retiring this implementation.

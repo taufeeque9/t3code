@@ -12948,5 +12948,6 @@
   "99d02b1e1f7dffe7": "Limites",
   "0f76020eb2fe072e": ["Sign in to ", ["provider"]],
   "3540494c185215cc": [["account"], ": ", ["percent"], "% of ", ["window"], " used"],
-  "1c7ece27d50f1a51": "Dismiss limit warning"
+  "1c7ece27d50f1a51": "Dismiss limit warning",
+  "c45d518479d05ed2": "Sua próxima mensagem vai parar o trabalho em segundo plano desta thread."
 }
