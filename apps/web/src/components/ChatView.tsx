@@ -3156,8 +3156,10 @@ export default function ChatView(props: ChatViewProps) {
     runningInstanceId: activeRuntime?.providerInstanceId,
     backgroundTasks: pendingBackgroundTasks,
     backgroundTurnItems: backgroundWorkTurnItems,
-    onSwitchAccount: (instanceId, model, modelOptions) =>
-      onProviderModelSelectStable(instanceId, model, { modelOptions }),
+    // Resume holds this lock too; the turn it is sending already has its account.
+    onSwitchAccount: (...pick) => {
+      if (!sendInFlightRef.current) onProviderModelSelectStable(...pick);
+    },
   });
   const feedbackBannerItems = feedbackSubmissions.flatMap((submission) => {
     const item = feedbackBannerItem(

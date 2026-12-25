@@ -57,7 +57,7 @@ export function useLimitWarningBanner(input: {
   readonly onSwitchAccount: (
     instanceId: ProviderInstanceId,
     model: string,
-    modelOptions: NonNullable<ModelSelection["options"]>,
+    options: { readonly modelOptions: NonNullable<ModelSelection["options"]> },
   ) => void;
 }): ComposerBannerStackItem | null {
   const gt = useGT();
@@ -158,7 +158,9 @@ export function useLimitWarningBanner(input: {
             variant="ghost"
             disabled={input.switchDisabled}
             onClick={() =>
-              input.onSwitchAccount(switchTarget.instanceId, selectedModel, currentOptions ?? [])
+              input.onSwitchAccount(switchTarget.instanceId, selectedModel, {
+                modelOptions: currentOptions ?? [],
+              })
             }
           />
         }
