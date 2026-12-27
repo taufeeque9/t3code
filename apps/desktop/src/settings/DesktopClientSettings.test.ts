@@ -174,8 +174,9 @@ const watchClientSettings = Effect.fn("test.watchClientSettings")(function* (opt
             calls.readLink += 1;
             return fileSystem.readLink(linkPath);
           }),
-        writeFileString: (filePath, data, writeOptions) =>
-          fileSystem.writeFileString(filePath, data, writeOptions).pipe(
+        // The atomic write sets the temp file's mode once its contents are written, before the rename.
+        chmod: (filePath, mode) =>
+          fileSystem.chmod(filePath, mode).pipe(
             Effect.andThen(
               Effect.suspend(() => {
                 const hook = filePath.endsWith(".tmp") ? writeHooks.afterTemporaryWrite : undefined;
@@ -515,7 +516,7 @@ describe("DesktopClientSettings", () => {
 
         watched.writeHooks.failRename = true;
         const error = yield* watched.patch({ wordWrap: false }).pipe(Effect.flip);
-        assert.equal(error.operation, "replace-settings-file");
+        assert.equal(error.operation, "write-file");
 
         yield* fileSystem.writeFileString(settingsPath, JSON.stringify(editedAgain));
         yield* watched.touch(settingsPath);

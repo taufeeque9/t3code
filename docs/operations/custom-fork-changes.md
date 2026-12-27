@@ -800,7 +800,8 @@ overwritten. The fork picks such edits up while the app runs and keeps them.
 - `DesktopClientSettings.ts`: `patch` reads the file, applies the patch, writes
   it through upstream's `writeFileStringAtomically` (#64572), and only then records it as last known. A file that exists but does not
   decode (an editor mid-save) is re-read for up to 300 ms, then the save fails
-  and leaves it alone. Just before its rename (the helper's `beforeRename`), a save re-reads the file and, if
+  and leaves it alone. An empty or NUL-filled file counts as missing, as upstream reads it
+  after power loss (#64572), so a writer that truncates before writing gets no such wait. Just before its rename (the helper's `beforeRename`), a save re-reads the file and, if
   it changed, patches the new contents instead (three attempts; the last
   renames regardless, and a write in the moment before the rename is still
   lost). It reports `mergedExternalEdit` when the file held settings it had
