@@ -45,7 +45,11 @@ function ScopedRefusalFallbackRow() {
     (environmentId === null ? undefined : providersByEnvironment.get(environmentId)) ??
     EMPTY_SERVER_PROVIDERS;
   const entries = providerInstanceEntriesFor(providers, settings, null);
-  const modelDisabledReason = useScopedModelDisabledReason(settings, entries);
+  const modelDisabledReason = useScopedModelDisabledReason(
+    "refusalFallbackModelSelection",
+    settings,
+    entries,
+  );
 
   const saved = mixed ? null : settings.refusalFallbackModelSelection;
   const firstEntry = entries.find((entry) => entry.models.length > 0);

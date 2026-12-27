@@ -6,6 +6,7 @@ import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
 import * as DesktopSnapShot from "../../snapShot/DesktopSnapShot.ts";
+import * as DesktopTray from "../../window/DesktopTray.ts";
 import * as IpcChannels from "../channels.ts";
 import { patchClientSettings } from "./clientSettings.ts";
 
@@ -24,6 +25,7 @@ it.effect("tells every other window about a save", () => {
             Effect.sync(() => void sent.push({ except, channel })),
         }),
         Layer.mock(DesktopSnapShot.DesktopSnapShot, { configure: () => Effect.void }),
+        Layer.mock(DesktopTray.DesktopTray, { configure: () => Effect.void }),
         Layer.mock(ElectronApp.ElectronApp, { preferredSystemLanguages: Effect.succeed([]) }),
       ),
     ),

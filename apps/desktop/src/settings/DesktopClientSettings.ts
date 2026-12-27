@@ -4,11 +4,11 @@ import {
   ClientSettingsSchema,
   type ClientSettings,
 } from "@t3tools/contracts/settings";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import { decodeClientSettingsJson } from "@t3tools/shared/clientSettingsFile";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
-import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import * as Context from "effect/Context";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -55,20 +55,15 @@ export class DesktopClientSettingsReadError extends Schema.TaggedError<DesktopCl
   }
 }
 
-const DesktopClientSettingsWriteOperation = Schema.Literals([
-  "read-current-settings",
-  "create-temporary-file-name",
-  "resolve-symlink",
-  "encode-document",
-  "create-directory",
-  "write-temporary-file",
-  "replace-settings-file",
-]);
+class SettingsFileChanged extends Schema.TaggedError<SettingsFileChanged>()(
+  "SettingsFileChanged",
+  {},
+) {}
 
 export class DesktopClientSettingsWriteError extends Schema.TaggedError<DesktopClientSettingsWriteError>()(
   "DesktopClientSettingsWriteError",
   {
-    operation: DesktopClientSettingsWriteOperation,
+    operation: Schema.Literals(["read-current-settings", "encode-document", "write-file"]),
     path: Schema.String,
     cause: Schema.Defect(),
   },
@@ -120,6 +115,8 @@ const readRawClientSettings = (
               }),
             ),
     }),
+    // Power lost during a save can leave a file of NULs, or an empty one: no settings to keep.
+    Effect.map(Option.filter((raw) => raw.replaceAll("\0", "").trim() !== "")),
   );
 
 const decodeRawClientSettings = (
@@ -147,65 +144,36 @@ const writeClientSettings = Effect.fnUntraced(function* (input: {
   readonly path: Path.Path;
   readonly settingsPath: string;
   readonly encoded: string;
-  readonly suffix: string;
   /** Runs just before the rename; `false` leaves the file alone and reports it not replaced. */
   readonly stillCurrent?: Effect.Effect<boolean>;
 }): Effect.fn.Return<boolean, DesktopClientSettingsWriteError> {
-  const targetPath = yield* resolveSymlinkTarget(input.settingsPath).pipe(
+  const replaced = yield* writeFileStringAtomically({
+    filePath: input.settingsPath,
+    contents: `${input.encoded}\n`,
+    beforeRename: (input.stillCurrent ?? Effect.succeed(true)).pipe(
+      Effect.flatMap((current) => (current ? Effect.void : Effect.fail(new SettingsFileChanged()))),
+    ),
+  }).pipe(
+    Effect.as(true),
+    Effect.catchTags({ SettingsFileChanged: () => Effect.succeed(false) }),
     Effect.provideService(FileSystem.FileSystem, input.fileSystem),
     Effect.provideService(Path.Path, input.path),
     Effect.mapError(
       (cause) =>
         new DesktopClientSettingsWriteError({
-          operation: "resolve-symlink",
+          operation: "write-file",
           path: input.settingsPath,
           cause,
         }),
     ),
   );
-  const directory = input.path.dirname(targetPath);
-  const tempPath = `${targetPath}.${process.pid}.${input.suffix}.tmp`;
-  yield* input.fileSystem.makeDirectory(directory, { recursive: true }).pipe(
-    Effect.mapError(
-      (cause) =>
-        new DesktopClientSettingsWriteError({
-          operation: "create-directory",
-          path: directory,
-          cause,
-        }),
-    ),
-  );
-  return yield* Effect.gen(function* () {
-    yield* input.fileSystem.writeFileString(tempPath, `${input.encoded}\n`).pipe(
-      Effect.mapError(
-        (cause) =>
-          new DesktopClientSettingsWriteError({
-            operation: "write-temporary-file",
-            path: tempPath,
-            cause,
-          }),
-      ),
-    );
-    if (input.stillCurrent && !(yield* input.stillCurrent)) return false;
-    yield* input.fileSystem.rename(tempPath, targetPath).pipe(
-      Effect.mapError(
-        (cause) =>
-          new DesktopClientSettingsWriteError({
-            operation: "replace-settings-file",
-            path: input.settingsPath,
-            cause,
-          }),
-      ),
-    );
-    return true;
-  }).pipe(Effect.ensuring(input.fileSystem.remove(tempPath, { force: true }).pipe(Effect.ignore)));
+  return replaced;
 });
 
 export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const random = yield* SecureRandom.SecureRandom;
   const settingsPath = environment.clientSettingsPath;
   const readRaw = readRawClientSettings(fileSystem, settingsPath);
   const readUnlogged = readRaw.pipe(
@@ -373,14 +341,12 @@ export const make = Effect.gen(function* () {
               }),
           ),
         );
-        const suffix = (yield* random.uuidV4()).replace(/-/g, "");
         // An outside write between the read and the rename is re-read and patched instead.
         const replaced = yield* writeClientSettings({
           fileSystem,
           path,
           settingsPath,
           encoded,
-          suffix,
           ...(attempt < SAVE_ATTEMPTS && {
             stillCurrent: readRaw.pipe(
               Effect.map((now) => Equal.equals(now, raw)),

@@ -555,7 +555,7 @@ migrations from ID 50 onward run one ID later here (`OrchestrationV2` is 56).
 Preserve every released ID/name pair in `Migrations.ts`; renumbering would make
 a later schema change look already applied. `FIRST_V2_MIGRATION_ID` is 56 for the same reason, and
 `Migrations.test.ts` names IDs one higher than upstream's copy, and its file
-registration check compares names only. Upstream's migrations through 181 land at fork IDs through 182,
+registration check compares names only. Upstream's migrations through 190 land at fork IDs through 191,
 and upstream's per-migration tests run one ID later. `Migrations.ts` also names IDs outside its
 table, each shifted by one: `LONG_MIGRATION_IDS`, `LATEST_DEADLINE_BREAKING_MIGRATION_ID`, and the
 prefetch check in `runMigrations`. Comments keep upstream's numbers, which match the file names.
@@ -656,12 +656,11 @@ main window draws pop-outs (`threadPopoutsSupported` in `threadPopoutStore.ts`),
 since the desktop app keys pop-outs by a per-page counter that two pages would
 reuse. A secondary window's reload still must not close main's pop-outs, so each
 app window closes only its own (`ownThreadPopouts` in `DesktopWindow.ts`).
-`showContextMenu` anchors to the IPC sender's window unless a pop-out is focused,
-whose menus the main page sends.
+Upstream's keep-running-in-tray close handler hides only main; a secondary window closes.
 
 - `DesktopWindow.ts`: `openWindow` calls `createWindow` with a route. A
   secondary window cascades from the focused one, loads `#<route>`, skips
-  saved bounds and `previewManager.setMainWindow`, and refuses webviews.
+  saved bounds, the tray close handler and `previewManager.setMainWindow`, and refuses webviews.
   Upstream's origin-header policy (#41092) is one listener per session, so main
   installs it and `RemoteRequestHeaders.ts` also strips requests from the
   `secondaryWebContentsIds` main passes. Closing main leaves the listener in
@@ -673,7 +672,7 @@ whose menus the main page sends.
   as upstream's auxiliary windows) so a
   closed main is recreated (Dock click or New Window) instead of a secondary
   standing in for it. `ipc/methods/window.ts` uses `appWindowFor` for
-  `pasteAsText`, `readMedia`, `revealWindow`, `showContextMenu`, `syncHtmlFullscreen` and the new `openWindow`.
+  `pasteAsText`, `readMedia`, `revealWindow`, `syncHtmlFullscreen` and the new `openWindow`.
 - `ipc/DesktopIpc.ts`: upstream's trusted-sender guard accepts any app window's
   main frame (`appWindowFor`), not only main's, and `createWindow` registers a
   secondary with `addSecondary` before loading it, as upstream does with
@@ -728,6 +727,8 @@ Upstream defers an agent's archive of its own thread to turn end (#63822) and re
 while other work holds it. A running delegated task also blocks archiving and can end
 without a run or provider-thread update, which would leave the thread unarchived, so
 `closeAfterRun` in `ThreadManagementService.ts` also retries on `subagent.updated`.
+Upstream's #65786 retries on turn items, but only after a Stop, so it does not cover a
+delegated task that finishes by itself.
 
 **On conflict:** keep that one event type. Retire it once upstream's wait covers
 delegated tasks.
@@ -797,9 +798,9 @@ overwritten. The fork picks such edits up while the app runs and keeps them.
   the renderer has not refreshed yet is still lost. Restore defaults
   (`SettingsPanels.tsx`) leaves out device settings already at their default.
 - `DesktopClientSettings.ts`: `patch` reads the file, applies the patch, writes
-  it, and only then records it as last known. A file that exists but does not
+  it through upstream's `writeFileStringAtomically` (#64572), and only then records it as last known. A file that exists but does not
   decode (an editor mid-save) is re-read for up to 300 ms, then the save fails
-  and leaves it alone. Just before its rename, a save re-reads the file and, if
+  and leaves it alone. Just before its rename (the helper's `beforeRename`), a save re-reads the file and, if
   it changed, patches the new contents instead (three attempts; the last
   renames regardless, and a write in the moment before the rename is still
   lost). It reports `mergedExternalEdit` when the file held settings it had

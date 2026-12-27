@@ -12,6 +12,7 @@ import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import { applyLanguage } from "../../i18n/messages.ts";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
 import * as DesktopSnapShot from "../../snapShot/DesktopSnapShot.ts";
+import * as DesktopTray from "../../window/DesktopTray.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 
@@ -19,7 +20,9 @@ const applyNativeClientSettings = Effect.fn("desktop.ipc.clientSettings.applyNat
   settings: ClientSettings,
 ) {
   const snapShot = yield* DesktopSnapShot.DesktopSnapShot;
+  const tray = yield* DesktopTray.DesktopTray;
   yield* snapShot.configure(settings);
+  yield* tray.configure(settings.keepRunningInTray);
   yield* applyLanguage(settings.language);
 });
 

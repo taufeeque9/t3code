@@ -13,7 +13,7 @@ Share a single thread with a teammate in their browser—no account required. Gu
 
 To skip step 3 for someone you trust, tick **Send their messages without asking me** when you create the link. Their messages then run as soon as they send them, and the header shows them as a trusted guest. Guests still can't answer approvals or questions, so use a permission mode that doesn't stop for them.
 
-Choose **Stop sharing** anytime to revoke immediately. Archiving the thread, generating a new link, or unlinking T3 Connect also ends the link.
+Choose **Stop sharing** in the thread anytime to revoke immediately. To see every thread a machine shares, open **Settings → Sharing & access** and pick the machine (on mobile: **Settings → Environments**, then the machine). **Shared threads** lists each link that has not expired, used or not, with its own **Stop sharing**. Archiving the thread, generating a new link, or unlinking T3 Connect also ends the link.
 
 ## What guests can see and attach
 
