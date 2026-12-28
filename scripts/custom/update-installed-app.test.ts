@@ -10,7 +10,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 const inheritedEnv = process.env;
 
 it.layer(NodeServices.layer)("custom app updater", (it) => {
-  it.effect("installs the staged app after exit without Git or session storage", () =>
+  it.effect("installs after exit even if the server left its runtime state behind", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -44,6 +44,12 @@ it.layer(NodeServices.layer)("custom app updater", (it) => {
           "database is unavailable during shutdown",
         );
 
+        const server = yield* spawner.spawn(ChildProcess.make("sleep", ["1"]));
+        yield* fs.writeFileString(
+          path.join(userdataDirectory, "server-runtime.json"),
+          `{"version":1,"pid":${server.pid},"port":3773}\n`,
+        );
+
         const gitStub = path.join(binDirectory, "git");
         yield* fs.writeFileString(
           gitStub,
@@ -69,7 +75,10 @@ exit 14
         yield* fs.chmod(osascriptStub, 0o755);
 
         const dittoStub = path.join(binDirectory, "ditto");
-        yield* fs.writeFileString(dittoStub, '#!/bin/bash\nmkdir -p "$2"\ncp -R "$1"/. "$2"/\n');
+        yield* fs.writeFileString(
+          dittoStub,
+          '#!/bin/bash\nkill -0 "$T3_TEST_SERVER_PID" 2>/dev/null && exit 1\nmkdir -p "$2"\ncp -R "$1"/. "$2"/\n',
+        );
         yield* fs.chmod(dittoStub, 0o755);
 
         const codesignStub = path.join(binDirectory, "codesign");
@@ -90,6 +99,7 @@ exit 14
               T3_TEST_GIT_INVOCATION: gitInvocationPath,
               T3_TEST_SQLITE_INVOCATION: sqliteInvocationPath,
               T3_TEST_RESTART_INVOCATION: restartInvocationPath,
+              T3_TEST_SERVER_PID: String(server.pid),
               T3CODE_CUSTOM_REPO: repositoryDirectory,
               T3CODE_CUSTOM_UPDATER_HOME: stateDirectory,
               T3CODE_CUSTOM_USERDATA: userdataDirectory,

@@ -44,7 +44,10 @@ The reason the fork exists: an independently branded, self-installing build.
   1.8 manages pnpm only through a global CLI it accepts. Staged bundles are signed with a stable local identity and
   verified before installation; preserving it avoids changing macOS's app identity
   on each update. Installation waits for a manual quit; `--after-app-exit`
-  installs the staged build and relaunches without initiating that quit.
+  installs the staged build and relaunches without initiating that quit. Its LaunchAgent
+  watches `server-runtime.json`, which the server writes at launch, and the script then waits for
+  T3 to exit. The file alone does not mean T3 is running: a server killed after its 5-second
+  shutdown grace leaves it behind, so the script checks the recorded process.
 - `.gitignore` ignores those generated `scripts/lib/*.d.ts`
 - `.github/workflows/custom-ci.yml`, `.github/workflows/custom-upstream-sync.yml`
 - `.github/workflows/custom-linux-server.yml` builds the fork's `t3` server for Linux x64 on

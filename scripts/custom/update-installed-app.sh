@@ -63,6 +63,19 @@ application_is_running() {
   [[ "$(osascript -e "application id \"$bundle_id\" is running" 2>/dev/null || printf 'false\n')" == "true" ]]
 }
 
+server_is_running() {
+  # A server killed at the end of its shutdown grace leaves its runtime state behind.
+  local pid=""
+  if [[ -f "$runtime_state" ]]; then
+    pid="$(sed -n 's/.*"pid": *\([0-9][0-9]*\).*/\1/p' "$runtime_state" 2>/dev/null || true)"
+  fi
+  [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
+}
+
+t3_is_running() {
+  server_is_running || application_is_running "$custom_bundle_id" || application_is_running "$official_bundle_id"
+}
+
 install_staged_app() {
   local commit="$1"
   local restart_after_install="$2"
@@ -72,7 +85,7 @@ install_staged_app() {
     log "No staged T3 Code Custom build is available at ${commit:0:12}."
     return 1
   fi
-  if [[ -f "$runtime_state" ]] || application_is_running "$custom_bundle_id" || application_is_running "$official_bundle_id"; then
+  if t3_is_running; then
     log "T3 is still running; installation deferred until Taufeeque quits it manually."
     return 0
   fi
@@ -100,6 +113,14 @@ install_staged_app() {
     log "Restarted T3 Code Custom."
   fi
 }
+
+# The LaunchAgent starts this mode when the server writes its runtime state, at launch, so the
+# install does not depend on the server living long enough to delete that file on quit.
+if [[ "$mode" == "--after-app-exit" ]]; then
+  while t3_is_running; do
+    sleep 2
+  done
+fi
 
 installed_commit="$(read_state "$state_dir/installed-commit")"
 built_commit="$(read_state "$state_dir/built-commit")"
