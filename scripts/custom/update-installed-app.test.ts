@@ -47,7 +47,7 @@ it.layer(NodeServices.layer)("custom app updater", (it) => {
         const server = yield* spawner.spawn(ChildProcess.make("sleep", ["1"]));
         yield* fs.writeFileString(
           path.join(userdataDirectory, "server-runtime.json"),
-          `{"version":1,"pid":${server.pid},"port":3773}\n`,
+          `{"version":1,"pid":${server.pid},"port":3773,"connectTunnel":{"pid":${process.pid}}}\n`,
         );
 
         const gitStub = path.join(binDirectory, "git");

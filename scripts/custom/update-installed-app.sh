@@ -67,7 +67,7 @@ server_is_running() {
   # A server killed at the end of its shutdown grace leaves its runtime state behind.
   local pid=""
   if [[ -f "$runtime_state" ]]; then
-    pid="$(sed -n 's/.*"pid": *\([0-9][0-9]*\).*/\1/p' "$runtime_state" 2>/dev/null || true)"
+    pid="$(jq -r '.pid // empty' "$runtime_state" 2>/dev/null || true)"
   fi
   [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
 }
