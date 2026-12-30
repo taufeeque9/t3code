@@ -237,7 +237,9 @@ this with upstream's picker. Retire the helper when upstream covers both clients
 
 A new thread on web, desktop, or mobile moves its default selection (project
 default, carried selection, or sticky last pick) to the same-driver account with
-the best usable limits for that model, keeping the model and options. An explicit
+the best usable limits for that model, keeping the model and options. When the
+selection's account hides its model, the model kept is the one Settings and the composer
+show in its place, and an account that hides the kept model is skipped. An explicit
 composer pick wins, and the auto pick is never written as the sticky selection.
 `delegate_task` and `create_threads` targets without a `providerInstanceId` pick
 the same way among accounts of the target driver (the parent's when none is given),
@@ -251,7 +253,7 @@ and child threads on the parent's account.
   Antigravity's Gemini Argon and Carbon buckets apply only to their own models,
   matching upstream's separate metering.
 - `packages/client-runtime/src/newThreadAccount.ts` and its test: candidate
-  filtering (same driver, enabled for the project, available, signed in, has the model)
+  filtering (same driver, enabled for the project, available, signed in, shows the model)
 - `apps/web/src/lib/newThreadAccount.ts`, called after the defaults in
   `hooks/useHandleNewThread.ts` and at the end of upstream's
   `lib/seedDraftModelSelection.ts`, which reseeds a draft moved to another

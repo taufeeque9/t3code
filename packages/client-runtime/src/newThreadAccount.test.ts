@@ -80,6 +80,32 @@ describe("resolveNewThreadAccountSelection", () => {
     ).toEqual({ ...selection, instanceId: "claudeB" });
   });
 
+  it("keeps the model shown for the default when only the default's account hides the saved one", () => {
+    const models = ["claude-opus-5", "claude-opus-6"].map((slug) => ({
+      slug,
+      name: slug,
+      isCustom: false,
+      isDefault: slug === "claude-opus-6",
+      capabilities: null,
+    }));
+    const providers = [
+      provider("claudeA", [weekly(20, 6 * DAY)], { models }),
+      provider("claudeB", [weekly(50, DAY)], { models }),
+    ];
+    const hiding = (id: string, model: string) =>
+      settings({
+        providerModelPreferences: {
+          [ProviderInstanceId.make(id)]: { hiddenModels: [model], modelOrder: [] },
+        },
+      });
+    expect(resolve(providers, hiding("claudeA", "claude-opus-5"))).toEqual({
+      ...selection,
+      instanceId: "claudeB",
+      model: "claude-opus-6",
+    });
+    expect(resolve(providers, hiding("claudeB", "claude-opus-5"))).toBeNull();
+  });
+
   it("leaves the selection alone when the setting is off", () => {
     expect(
       resolve(
