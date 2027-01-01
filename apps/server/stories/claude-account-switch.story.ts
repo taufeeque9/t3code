@@ -20,7 +20,7 @@ const claudeAccount = (projects: string) => ({
   driver: "claudeAgent",
   capabilities: { sessions: { supportsMultipleProviderThreadsPerSession: false } },
   scriptResumeThread: true,
-  continuationKey: `claude:projects:${projects}`,
+  continuationKey: `claude:sessions:${projects}`,
 });
 
 /** Two Claude accounts, each with its own `CLAUDE_CONFIG_DIR/projects` transcript tree. */

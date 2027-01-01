@@ -50,8 +50,8 @@ export function decideProviderSessionTransition(input: {
   const transferableClaudeHistory =
     current.driver === "claudeAgent" &&
     target.driver === "claudeAgent" &&
-    current.continuationIdentity.continuationKey.startsWith("claude:projects:") &&
-    target.continuationIdentity.continuationKey.startsWith("claude:projects:");
+    current.continuationIdentity.continuationKey.startsWith("claude:sessions:") &&
+    target.continuationIdentity.continuationKey.startsWith("claude:sessions:");
   const continuationCompatible =
     current.continuationIdentity.driverKind === target.continuationIdentity.driverKind &&
     (current.continuationIdentity.continuationKey === target.continuationIdentity.continuationKey ||

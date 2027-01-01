@@ -9,6 +9,7 @@ import * as Path from "effect/Path";
 import {
   makeClaudeCapabilitiesCacheKey,
   makeClaudeContinuationGroupKey,
+  makeClaudeCredentialKey,
   makeClaudeEnvironment,
   mergeClaudeProcessEnvironment,
   resolveClaudeHomePath,
@@ -16,33 +17,17 @@ import {
 
 it.layer(NodeServices.layer)("ClaudeHome", (it) => {
   describe("Claude home resolution", () => {
-    it.effect("treats empty, ~/.claude, and the expanded default as the same Claude home", () =>
-      Effect.gen(function* () {
-        const path = yield* Path.Path;
-        const resolved = path.resolve(path.join(NodeOS.homedir(), ".claude"));
-
-        expect(yield* resolveClaudeHomePath({ homePath: "" })).toBe(resolved);
-        expect(yield* resolveClaudeHomePath({ homePath: "~/.claude" })).toBe(resolved);
-        expect(yield* resolveClaudeHomePath({ homePath: resolved })).toBe(resolved);
-        expect(yield* makeClaudeEnvironment({ homePath: "" })).toBe(process.env);
-
-        // The fork keys continuation on the transcript store, so every spelling of
-        // one home names the same `projects` directory, wherever it really lives.
-        const key = yield* makeClaudeContinuationGroupKey({ homePath: resolved });
-        expect(key).toMatch(/^claude:projects:/);
-        expect(yield* makeClaudeContinuationGroupKey({ homePath: "" })).toBe(key);
-        expect(yield* makeClaudeContinuationGroupKey({ homePath: "~/.claude" })).toBe(key);
-      }),
-    );
-
     it.effect("resolves configured Claude HOME and stamps continuation/cache keys with it", () =>
       Effect.gen(function* () {
-        const homePath = "~/.claude-work";
         const path = yield* Path.Path;
+        const homePath = "~/.claude-work";
         const resolved = path.resolve(NodeOS.homedir(), ".claude-work");
 
         expect(yield* resolveClaudeHomePath({ homePath })).toBe(resolved);
         expect((yield* makeClaudeEnvironment({ homePath })).CLAUDE_CONFIG_DIR).toBe(resolved);
+        expect(yield* makeClaudeContinuationGroupKey({ homePath })).toBe(
+          `claude:sessions:${path.join(resolved, "projects")}`,
+        );
         expect(yield* makeClaudeCapabilitiesCacheKey({ binaryPath: "claude", homePath })).toBe(
           `claude\0${resolved}\0`,
         );
@@ -56,13 +41,8 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
         const environment = { CLAUDE_CONFIG_DIR: inherited };
 
         expect(yield* resolveClaudeHomePath({ homePath: "" }, environment)).toBe(inherited);
-        const fileSystem = yield* FileSystem.FileSystem;
-        const canonicalInherited = path.join(
-          yield* fileSystem.realPath(path.dirname(inherited)),
-          path.basename(inherited),
-        );
         expect(yield* makeClaudeContinuationGroupKey({ homePath: "" }, environment)).toBe(
-          `claude:projects:${path.join(canonicalInherited, "projects")}`,
+          `claude:sessions:${path.join(inherited, "projects")}`,
         );
 
         const explicit = path.resolve(NodeOS.homedir(), ".claude-work");
@@ -72,90 +52,33 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
       }),
     );
 
-    it.effect("canonicalizes the existing prefix of a missing transcript store", () =>
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const homePath = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3code-claude-home-",
-        });
-        const canonicalHomePath = yield* fileSystem.realPath(homePath);
+    it.effect(
+      "continues sessions between homes that link one projects folder and keeps their logins apart",
+      () =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-sessions-" });
+          const personal = path.join(root, "personal");
+          const work = path.join(root, "work");
+          const separate = path.join(root, "separate");
+          yield* fileSystem.makeDirectory(path.join(personal, "projects"), { recursive: true });
+          yield* fileSystem.makeDirectory(work);
+          yield* fileSystem.makeDirectory(path.join(separate, "projects"), { recursive: true });
+          yield* fileSystem.symlink(path.join(personal, "projects"), path.join(work, "projects"));
 
-        expect(yield* makeClaudeContinuationGroupKey({ homePath })).toBe(
-          `claude:projects:${path.join(canonicalHomePath, "projects")}`,
-        );
-      }),
-    );
+          const key = yield* makeClaudeContinuationGroupKey({ homePath: personal });
+          expect(yield* makeClaudeContinuationGroupKey({ homePath: work })).toBe(key);
+          expect(yield* makeClaudeContinuationGroupKey({ homePath: separate })).not.toBe(key);
+          expect((yield* makeClaudeEnvironment({ homePath: work })).CLAUDE_CONFIG_DIR).toBe(work);
 
-    it.effect("keeps continuation compatible across instances with the same transcript store", () =>
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const sharedProjects = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3code-claude-projects-",
-        });
-        const firstHome = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3code-claude-first-",
-        });
-        const secondHome = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3code-claude-second-",
-        });
-        yield* fileSystem.symlink(sharedProjects, path.join(firstHome, "projects"));
-        yield* fileSystem.symlink(sharedProjects, path.join(secondHome, "projects"));
-
-        const firstKey = yield* makeClaudeContinuationGroupKey({ homePath: firstHome });
-        const secondKey = yield* makeClaudeContinuationGroupKey({ homePath: secondHome });
-        const canonicalProjects = yield* fileSystem.realPath(sharedProjects);
-
-        expect(firstKey).toBe(`claude:projects:${canonicalProjects}`);
-        expect(secondKey).toBe(firstKey);
-      }),
-    );
-
-    it.effect("keeps dangling links to the same future transcript store compatible", () =>
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const sharedRoot = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3code-claude-shared-",
-        });
-        const sharedProjects = path.join(sharedRoot, "future", "projects");
-        const firstHome = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3code-claude-first-",
-        });
-        const secondHome = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3code-claude-second-",
-        });
-        yield* fileSystem.symlink(sharedProjects, path.join(firstHome, "projects"));
-        yield* fileSystem.symlink(sharedProjects, path.join(secondHome, "projects"));
-
-        const firstKey = yield* makeClaudeContinuationGroupKey({ homePath: firstHome });
-        const secondKey = yield* makeClaudeContinuationGroupKey({ homePath: secondHome });
-        const canonicalRoot = yield* fileSystem.realPath(sharedRoot);
-
-        expect(firstKey).toBe(`claude:projects:${path.join(canonicalRoot, "future", "projects")}`);
-        expect(secondKey).toBe(firstKey);
-      }),
-    );
-
-    it.effect("separates instances backed by different transcript stores", () =>
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const firstHome = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3code-claude-first-",
-        });
-        const secondHome = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3code-claude-second-",
-        });
-        yield* fileSystem.makeDirectory(path.join(firstHome, "projects"));
-        yield* fileSystem.makeDirectory(path.join(secondHome, "projects"));
-
-        const firstKey = yield* makeClaudeContinuationGroupKey({ homePath: firstHome });
-        const secondKey = yield* makeClaudeContinuationGroupKey({ homePath: secondHome });
-
-        expect(firstKey).not.toBe(secondKey);
-      }),
+          // Signing out of one account must not stop the other's sessions.
+          const login = yield* makeClaudeCredentialKey({ homePath: personal });
+          expect(yield* makeClaudeCredentialKey({ homePath: work })).not.toBe(login);
+          const alias = path.join(root, "alias");
+          yield* fileSystem.symlink(personal, alias);
+          expect(yield* makeClaudeCredentialKey({ homePath: alias })).toBe(login);
+        }),
     );
   });
 

@@ -91,16 +91,10 @@ Switch between Claude accounts in the same thread while preserving the provider
 session. Each account remains a separate provider instance with its own
 `CLAUDE_CONFIG_DIR`. Accounts can share a transcript tree or keep separate ones.
 
-- `apps/server/src/provider/Drivers/ClaudeHome.ts` keys session continuation on the
-  resolved `projects` path, so accounts sharing a transcript tree share continuation.
-  Upstream keys on the home directory's real path (#42509), which misses
-  accounts that share only a symlinked `projects` directory. The function keeps
-  upstream's optional environment argument so an inherited `CLAUDE_CONFIG_DIR`
-  resolves the same way; upstream's tests for that key are rewritten to the
-  fork's format.
-
 - `ProviderSessionTransitionPolicy.ts` also permits native continuation between
-  Claude accounts with different `claude:projects:` keys.
+  Claude accounts with different `claude:sessions:` keys. Upstream's key names the
+  resolved `projects` path, which `ProviderTurnStartService.ts` cuts out of it for the
+  transfer, so a change to that key's format breaks both.
 - `provider/Drivers/ClaudeSessionHistory.ts` copies the complete native session
   transcript and its auxiliary directory into the destination account's projects
   tree. `ProviderTurnStartService.ts` transfers from the last account that
@@ -116,9 +110,6 @@ session. Each account remains a separate provider instance with its own
   updates (`followsCurrentConversation`), so a message queued after the picker
   moved to another account would skip the native transfer. The fork uses
   `activeProviderDiffers` where upstream uses `switchFromActiveProvider`.
-- `ClaudeDriver.ts` keys a sign-in (`credentialKey`) on the config directory.
-  Upstream passes the continuation key, which here would treat accounts sharing a
-  `projects` tree as one login: signing one in or out would stop the others' sessions.
 
 Upstream refuses `thread.model-selection.set` across instances while a run is
 active (#22755), so a switch made mid-run reaches the server only through the
@@ -190,7 +181,10 @@ when Claude Code's `switchModelsOnFlag` allows it. With `refusalFallbackModelSel
 portable handoff.
 
 - `ClaudeAdapter.ts` codes a turn failure as `MODEL_REFUSAL_ERROR_CODE` when the last root
-  assistant message has `stop_reason: "refusal"`; `ClaudeQueryFake.ts` can fake one
+  assistant message has `stop_reason: "refusal"`; `ClaudeQueryFake.ts` can fake one. Upstream
+  reads only the result's stop reason (#69044). The constant is upstream's code, `refusal`, so
+  its workflow steps recognise both. ACP agents report it too, so `refusalFallbackEffects`
+  accepts only Claude's.
 - `RefusalFallback.ts`: a refused run commits a `provider-runtime.continue` effect
   (`refusalFallback: true`) with its failure, under the restart continuation's effect id, and
   the run that takes over carries `restartContinuationOfRunId` and `refusalFallback`. Upstream's
@@ -417,7 +411,9 @@ One labelled string serves the parent notification and the existing `summary`
 and `latestTerminalSummary` fields. Separate result fields would require every
 consumer to render both. A transcript would repeat progress, and a pointer alone
 would leave the parent to find the report. The stored report offset lets the
-wake prioritize the report within its 16,000-byte allowance. It reserves space
+wake prioritize the report within its 16,000-byte allowance. Upstream's open-question
+opening (`openQuestionsText`) goes in front of it, outside the allowance, in
+`Orchestrator.ts`'s `delegatedCompletionWakeText`. The allowance reserves space
 for the `task_status` pointer and marks any cut at a UTF-8 boundary.
 `task_status` provides the full report and acknowledges results whose source
 items span multiple transcript pages. An activity page can acknowledge a result
@@ -560,7 +556,7 @@ migrations from ID 50 onward run one ID later here (`OrchestrationV2` is 56).
 Preserve every released ID/name pair in `Migrations.ts`; renumbering would make
 a later schema change look already applied. `FIRST_V2_MIGRATION_ID` is 56 for the same reason, and
 `Migrations.test.ts` names IDs one higher than upstream's copy, and its file
-registration check compares names only. Upstream's migrations through 190 land at fork IDs through 191,
+registration check compares names only. Upstream's migrations through 192 land at fork IDs through 193,
 and upstream's per-migration tests run one ID later. `Migrations.ts` also names IDs outside its
 table, each shifted by one: `LONG_MIGRATION_IDS`, `LATEST_DEADLINE_BREAKING_MIGRATION_ID`, and the
 prefetch check in `runMigrations`. Comments keep upstream's numbers, which match the file names.
@@ -796,7 +792,8 @@ overwritten. The fork picks such edits up while the app runs and keeps them.
   decodes it with `ClientSettingsPatchSchema` (derived from upstream's
   `ClientSettingsSchema` in `settings.ts`, since upstream keeps only the type), and a
   browser still stores `settings` whole. `useSettings.ts` passes the patch it
-  applied, or the keys an update changed, and skips an empty one. A whole-object
+  applied, or the keys an update changed, and skips an empty one. Upstream joins patches that
+  wait behind a slow save, so the save sends the joined patch, not its first part. A whole-object
   save would revert an edit the renderer had not refreshed yet, even one main
   had announced. A patch replaces a whole top-level key, so an outside edit to
   another entry of the same map or list (`favorites`, project overrides) that
@@ -986,6 +983,13 @@ as they arrive. Access stays one thread, in the guest's browser.
 upstream's submit. Retire it if upstream adds trusted or auto-approved guests.
 
 ## Retired: superseded by upstream
+
+### Claude continuation and sign-in keys
+
+Retired on 2027-01-01: upstream's `makeClaudeContinuationGroupKey` now names the shared
+`projects` folder and `makeClaudeCredentialKey` the config directory (#70118), as the fork's
+did. The fork also matched accounts whose `projects` links pointed at one folder that did not
+exist yet. They now match once it does.
 
 ### An agent archiving its own thread waits for its turn
 

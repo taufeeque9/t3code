@@ -8,7 +8,7 @@ import {
 import { isModelHidden } from "@t3tools/shared/listedModels";
 import { pickProviderAccountByLimits } from "@t3tools/shared/providerAccountPick";
 
-type ModelVisibility = Pick<ServerSettings, "providerModelPreferences">;
+type ModelVisibility = Pick<ServerSettings, "providerModelPreferences" | "providerInstances">;
 
 /** The model the composer shows for a selection: a hidden one gives way to the account's default. */
 function shownModel(settings: ModelVisibility, provider: ServerProvider, model: string): string {
@@ -24,10 +24,7 @@ function shownModel(settings: ModelVisibility, provider: ServerProvider, model: 
  * limits, keeping its shown model and options. Returns null when the selection should stay as is.
  */
 export function resolveNewThreadAccountSelection(input: {
-  readonly settings: Pick<
-    ServerSettings,
-    "autoPickProviderAccount" | "providerInstances" | "projectSettingsOverrides"
-  > &
+  readonly settings: Pick<ServerSettings, "autoPickProviderAccount" | "projectSettingsOverrides"> &
     ModelVisibility;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly projectId: ProjectId | null;

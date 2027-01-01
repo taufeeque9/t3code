@@ -214,6 +214,9 @@ export const layerExecutor: Layer.Layer<
                     ...(effect.request.processLossCount === undefined
                       ? {}
                       : { processLossCount: effect.request.processLossCount }),
+                    ...(effect.request.unheldQueuedRunIds === undefined
+                      ? {}
+                      : { unheldQueuedRunIds: effect.request.unheldQueuedRunIds }),
                     ...(effect.request.cause === undefined ? {} : { cause: effect.request.cause }),
                   });
             return continuation.pipe(
@@ -620,6 +623,7 @@ export const layerExecutor: Layer.Layer<
                 checkpointId: effect.request.checkpointId,
                 scopeId: effect.request.scopeId,
                 requestId: effect.commandId,
+                requestedAt: DateTime.makeUnsafe(effect.createdAt),
                 ...(effect.request.restoreFiles === undefined
                   ? {}
                   : { restoreFiles: effect.request.restoreFiles }),

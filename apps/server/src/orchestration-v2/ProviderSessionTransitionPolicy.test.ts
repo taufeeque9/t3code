@@ -25,7 +25,7 @@ it("resumes Claude accounts with separate native transcript stores", () => {
     driver: claude,
     continuationIdentity: {
       driverKind: claude,
-      continuationKey: "claude:projects:/accounts/sokobans/projects",
+      continuationKey: "claude:sessions:/accounts/sokobans/projects",
     },
     modelSelection: { instanceId: ProviderInstanceId.make("claude-sokobans"), model: "opus" },
   };
@@ -36,7 +36,7 @@ it("resumes Claude accounts with separate native transcript stores", () => {
         ...current,
         continuationIdentity: {
           driverKind: claude,
-          continuationKey: "claude:projects:/accounts/proton/projects",
+          continuationKey: "claude:sessions:/accounts/proton/projects",
         },
         modelSelection: {
           ...current.modelSelection,

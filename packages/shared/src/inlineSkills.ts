@@ -17,6 +17,7 @@ export function* matchInlineSkillTokens(text: string) {
   }
 }
 
+/** For rendered text, whose code elements the caller skips. A backtick left in it is literal. */
 export function* matchInlineSkills<Skill extends InlineSkill>(
   text: string,
   skills: readonly Skill[],

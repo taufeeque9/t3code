@@ -95,7 +95,7 @@ function ScopedRefusalFallbackRow() {
                 shown.model,
               )}
               triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-              triggerAriaLabel={gt`Safeguard fallback model`}
+              settingLabel={gt`Safeguard fallback model`}
               {...(mixed
                 ? { triggerLabel: gt({ context: "values differ across targets" })`Mixed` }
                 : saved === null
