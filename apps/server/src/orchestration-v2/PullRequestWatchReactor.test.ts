@@ -1506,6 +1506,14 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
       const sweep = yield* Effect.forkChild(reactor.sweep);
       yield* Deferred.await(slowRead);
       yield* TestClock.adjust("1 minute");
+      // The clock can advance before the wake is stored.
+      yield* orchestrator
+        .streamStoredEventsFrom({
+          threadId: merged.threadId,
+          afterSequence: 0,
+          eventType: "message.updated",
+        })
+        .pipe(Stream.runHead);
       const duringSlowRead = yield* wakes;
       yield* TestClock.adjust("5 minutes");
       yield* Fiber.join(sweep);

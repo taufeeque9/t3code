@@ -200,6 +200,8 @@ portable handoff.
 - `RestartContinuation.ts`, `ProviderRuntimeRecoveryService.ts`: startup recovery continues a
   fallback cut off before its provider opened
 - `EffectOutbox.ts`, `EffectWorker.ts` and `RunExecutionService.ts` carry the effect
+- `PullRequestWatchReactor.test.ts` waits for the stored wake, since a dispatch here takes more
+  steps than one advance of the test clock allows
 - Known gap: a refusal in the same turn after Claude Code's own model switch does not fall back
 - `stories/RefusalFallback.story.ts`; `testkit/story/Runner.ts` accepts the setting
 - the setting's row in `policy/fixtures/current.json`; `RefusalFallbackRow.tsx` in Settings →
