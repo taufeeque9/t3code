@@ -287,8 +287,13 @@ export function refusalFallbackEffects(input: {
   readonly driver: ProviderDriverKind;
   readonly failure: OrchestrationV2ProviderFailure | null | undefined;
 }): ReadonlyArray<PendingOrchestrationEffectV2> {
-  // ACP agents report the same code for any request they decline.
-  if (input.driver !== "claudeAgent" || input.failure?.code !== MODEL_REFUSAL_ERROR_CODE) return [];
+  // ACP agents report the same code for any request they decline, and a usage limit waits for its reset.
+  if (
+    input.driver !== "claudeAgent" ||
+    input.failure?.code !== MODEL_REFUSAL_ERROR_CODE ||
+    input.failure.class === "usage_limit"
+  )
+    return [];
   return [
     {
       id: `effect:restart-continuation:${input.runId}`,

@@ -53,13 +53,17 @@ export const transferClaudeSessionHistory = Effect.fn("transferClaudeSessionHist
 
     yield* Effect.gen(function* () {
       const sourceRoot = yield* fs.realPath(sourceProjectsPath);
-      const targetRoot = yield* fs
-        .exists(targetProjectsPath)
-        .pipe(
-          Effect.flatMap((exists) =>
-            exists ? fs.realPath(targetProjectsPath) : Effect.succeed(targetProjectsPath),
-          ),
-        );
+      const targetRoot = yield* fs.exists(targetProjectsPath).pipe(
+        Effect.flatMap((exists) =>
+          exists
+            ? fs.realPath(targetProjectsPath)
+            : // Creating a folder through a dangling link fails, so create the one it names.
+              fs.readLink(targetProjectsPath).pipe(
+                Effect.map((link) => path.resolve(path.dirname(targetProjectsPath), link)),
+                Effect.orElseSucceed(() => targetProjectsPath),
+              ),
+        ),
+      );
       if (sourceRoot === targetRoot) return;
 
       const transcriptName = `${nativeSessionId}.jsonl`;

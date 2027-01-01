@@ -184,7 +184,7 @@ portable handoff.
   assistant message has `stop_reason: "refusal"`; `ClaudeQueryFake.ts` can fake one. Upstream
   reads only the result's stop reason (#69044). The constant is upstream's code, `refusal`, so
   its workflow steps recognise both. ACP agents report it too, so `refusalFallbackEffects`
-  accepts only Claude's.
+  accepts only Claude's, and no usage limit.
 - `RefusalFallback.ts`: a refused run commits a `provider-runtime.continue` effect
   (`refusalFallback: true`) with its failure, under the restart continuation's effect id, and
   the run that takes over carries `restartContinuationOfRunId` and `refusalFallback`. Upstream's
@@ -200,8 +200,8 @@ portable handoff.
 - `RestartContinuation.ts`, `ProviderRuntimeRecoveryService.ts`: startup recovery continues a
   fallback cut off before its provider opened
 - `EffectOutbox.ts`, `EffectWorker.ts` and `RunExecutionService.ts` carry the effect
-- `PullRequestWatchReactor.test.ts` waits for the stored wake, since a dispatch here takes more
-  steps than one advance of the test clock allows
+- `PullRequestWatchReactor.test.ts` waits for the stored wake: the fallback check in
+  `dispatchMessage` shifts where Effect's automatic yield lands, so the clock can advance first
 - Known gap: a refusal in the same turn after Claude Code's own model switch does not fall back
 - `stories/RefusalFallback.story.ts`; `testkit/story/Runner.ts` accepts the setting
 - the setting's row in `policy/fixtures/current.json`; `RefusalFallbackRow.tsx` in Settings →
@@ -991,7 +991,8 @@ upstream's submit. Retire it if upstream adds trusted or auto-approved guests.
 Retired on 2027-01-01: upstream's `makeClaudeContinuationGroupKey` now names the shared
 `projects` folder and `makeClaudeCredentialKey` the config directory (#70118), as the fork's
 did. The fork also matched accounts whose `projects` links pointed at one folder that did not
-exist yet. They now match once it does.
+exist yet. They now match only after the provider instance reloads with the folder in place;
+until then a switch still resumes natively, and `ClaudeSessionHistory.ts` creates the folder.
 
 ### An agent archiving its own thread waits for its turn
 

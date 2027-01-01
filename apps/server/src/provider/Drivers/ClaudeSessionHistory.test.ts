@@ -106,6 +106,21 @@ it.layer(NodeServices.layer)("ClaudeSessionHistory", (it) => {
     }),
   );
 
+  it.effect("creates the folder a dangling projects link names", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture;
+      yield* f.fs.writeFileString(f.sourceTranscript, "history");
+      const link = f.path.join(f.path.dirname(f.targetProjectsPath), "link");
+      yield* f.fs.symlink(f.path.join("shared", "projects"), link);
+
+      yield* transferClaudeSessionHistory({ ...f, targetProjectsPath: link });
+
+      expect(
+        yield* f.fs.readFileString(f.path.join(link, f.project, `${f.nativeSessionId}.jsonl`)),
+      ).toBe("history");
+    }),
+  );
+
   it.effect("fails clearly for a missing session instead of creating an empty transcript", () =>
     Effect.gen(function* () {
       const f = yield* fixture;
