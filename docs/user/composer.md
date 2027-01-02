@@ -35,7 +35,7 @@ On web and desktop, replies tint phrases worth noticing, such as a question for 
 
 ## Stop one command
 
-On web and desktop with Claude or Codex, choose **Stop** on a running command's row to end only that command. The turn and queued messages continue. For commands left in the background, open **Details** on the background work line.
+On web and desktop with Claude or Codex, choose **Stop** on a running command's row to end only that command. The turn and queued messages continue, and Claude is told that you stopped it. For commands left in the background, open **Details** on the background work line.
 
 ## Edit an earlier prompt
 
