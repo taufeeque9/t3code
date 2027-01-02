@@ -54,9 +54,10 @@ function revealBlock({ source, range }: AssistantBlock, viewport: HTMLElement) {
 export function nextBlockCiter(
   document: Document,
   citation: AssistantCitation,
+  anchor: AssistantCitationSourceAnchor | null | undefined,
   chip: Element | null,
 ): (() => boolean) | null {
-  const next = nextAssistantBlock(document, citation);
+  const next = nextAssistantBlock(document, citation, anchor);
   const cite = next && blockCiters.get(next.viewport);
   if (!cite) return null;
   // A side chat's chip can cite the main chat, whose onCite would write into the wrong draft.

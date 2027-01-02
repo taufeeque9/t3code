@@ -563,7 +563,12 @@ export function AssistantCitationChip({
                     }
                   : {})}
                 onSubmitAndCiteNext={(comment) => {
-                  const citeNext = nextBlockCiter(view.document, citation, triggerRef.current);
+                  const citeNext = nextBlockCiter(
+                    view.document,
+                    citation,
+                    source,
+                    triggerRef.current,
+                  );
                   if (commentEditor.onCancel && !comment.trim()) {
                     commentEditor.onCancel(citeNext === null);
                   } else if (!commentEditor.onSave(comment)) {

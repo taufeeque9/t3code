@@ -188,8 +188,19 @@ export function resolveLimitWarning(
       (reported) =>
         reported.instanceId && reported.driver === candidate.driver && accountKey(reported) === key,
     );
+    // The hub can read another workspace of that email, so the login's own spent window still counts.
+    const login =
+      logins.length === 1 &&
+      !logins[0]!.limits.windows.some(
+        (window) =>
+          window.usedPercent >= 100 &&
+          !hasReset(window, now) &&
+          usageWindowAppliesToModel(window, candidate.driver, model),
+      )
+        ? logins[0]
+        : undefined;
     alternatives.push({
-      instanceId: candidate.instanceId ?? (logins.length === 1 ? logins[0]?.instanceId : undefined),
+      instanceId: candidate.instanceId ?? login?.instanceId,
       label: nativeLabels.get(key) ?? accountLabel(candidate),
       remaining:
         Math.floor((100 - Math.max(...windows.map((window) => window.usedPercent))) * 10) / 10,

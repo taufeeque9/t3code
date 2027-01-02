@@ -35,6 +35,8 @@ export function usageWindowAppliesToModel(
   driver: ProviderDriverKind,
   model: string,
 ): boolean {
+  if (window.modelIds && !window.modelIds.includes(model)) return false;
+  if (window.providerIds && !window.providerIds.includes(model.split("/")[0] ?? "")) return false;
   const normalized = `_${normalizeModel(model)}_`;
   if (driver === "antigravity") {
     const family = window.id.split("-")[0];

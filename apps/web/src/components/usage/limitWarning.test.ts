@@ -407,6 +407,12 @@ describe("the account to switch to", () => {
     expect(targetFor([provider("claude-b")], [native, hub])?.instanceId).toBe("claude-b");
     const workspace = { ...native, id: "b2", instanceId: ProviderInstanceId.make("claude-b2") };
     expect(targetFor([provider("claude-b")], [native, workspace, hub])).toBeNull();
+    // The hub may have read another workspace of that email.
+    const spent = {
+      ...account("b", "claude-b", [window("five_hour", "Session", 100)]),
+      email: native.email,
+    };
+    expect(targetFor([provider("claude-b")], [spent, hub])).toBeNull();
   });
 
   it("is none when every other account is spent or has no more left than this one", () => {

@@ -87,3 +87,23 @@ it("steps from a code block to the task after it", () => {
   const next = nextAssistantBlock(document, { ...ids, ...code.selector });
   expect(next?.block.selector.text.trim()).toBe("beta");
 });
+
+it("steps from the clicked copy of a passage that the reply repeats", () => {
+  const passage = `<p>${"before ".repeat(8)}</p><p class="ok">OK</p><p>${"after ".repeat(8)}</p>`;
+  using reply = mountReply(passage + passage);
+  const block = assistantBlockAt(reply.viewport, reply.viewport.querySelector(".ok")!)!;
+  const citation = { ...ids, ...block.selector };
+  expect(nextAssistantBlock(document, citation)).toBeNull();
+  const anchor = { ...block, viewport: reply.viewport };
+  expect(nextAssistantBlock(document, citation, anchor)?.block.selector.text.trim()).toBe(
+    "after ".repeat(8).trim(),
+  );
+});
+
+it("cites a whole table row whose cell holds a list", () => {
+  using reply = mountReply(
+    `<table><tbody><tr><td>Label</td><td><ul><li>item</li></ul></td><td id="last">After</td></tr></tbody></table>`,
+  );
+  const row = assistantBlockAt(reply.viewport, document.getElementById("last")!);
+  expect(row?.selector.text).toBe("Label\nitem\nAfter");
+});

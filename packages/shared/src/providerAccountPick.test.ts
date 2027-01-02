@@ -206,4 +206,14 @@ describe("usageWindowAppliesToModel", () => {
   ])("antigravity %s applies to %s: %s", (id, model, expected) => {
     expect(usageWindowAppliesToModel(weekly(0, DAY, id), antigravity, model)).toBe(expected);
   });
+
+  it("leaves out a budget of other models or providers", () => {
+    const opencode = ProviderDriverKind.make("opencode");
+    const applies = (limits: Partial<ServerProviderUsageWindow>) =>
+      usageWindowAppliesToModel({ ...weekly(100, DAY), ...limits }, opencode, "openai/gpt-5");
+    expect(applies({ modelIds: ["anthropic/sonnet"] })).toBe(false);
+    expect(applies({ modelIds: ["openai/gpt-5"] })).toBe(true);
+    expect(applies({ providerIds: ["anthropic"] })).toBe(false);
+    expect(applies({ providerIds: ["openai"] })).toBe(true);
+  });
 });

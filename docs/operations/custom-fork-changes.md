@@ -199,9 +199,11 @@ rollover and when usage reaches 100%.
 "Switch to …" picks the best-ranked account the model picker would accept: a
 local login that is signed in and enabled for the project, offers the selected
 model, and has more left than the current account (so two nearly spent accounts
-do not offer each other in turn). It changes only the composer's account, keeping
-model and options, and sends nothing. Like any pick in the model picker, it is
-remembered for new threads. It is absent for a multi-model draft, a
+do not offer each other in turn). A hub's reading counts for a login only while the
+login's own reading is not spent, since the hub may have read another workspace of that
+email. It changes only the composer's account, keeping model and options, and sends
+nothing. Like any pick in the model picker, it is remembered for new threads. It is
+absent for a multi-model draft, a
 connection that cannot change threads, or a thread that cannot move to another
 instance, and disabled during a send. A click while the composer's Resume is in
 flight does nothing. When the next message on the new account will end the session's
