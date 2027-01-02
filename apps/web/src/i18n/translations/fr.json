@@ -12827,7 +12827,7 @@
   "186c9831a7c1429d": ["Saisissez l’ID de l’agent tel qu’il figure dans l’ACP Registry, par exemple ", ["example"], "."],
   "3368bf13f62b9406": [["provider"], " ajouté"],
   "f0aac9d87b0a1a38": "ID du registre",
-  "0f76020eb2fe072e": ["Sign in to ", ["provider"]],
+  "0f76020eb2fe072e": ["Se connecter à ", ["provider"]],
   "babcd67ab9473f54": "Détails",
   "912790f27bfcf28f": "Nom",
   "c4172aeb7f424acc": "Avancé",

@@ -41,10 +41,6 @@ On web and desktop with Claude or Codex, choose **Stop** on a running command's 
 
 Choose **Edit from here** on web or desktop. **Revert and keep changes** rewinds the conversation and preserves files. **Revert files too** restores the checkpoint, **discarding your own later edits**. It requires an unshared worktree. Rewind needs provider support and can't undo external actions.
 
-## Stop one command
-
-When a command hangs, select **Stop** on its row in the thread (web and desktop, with Claude or Codex). Only that command ends: the agent carries on with its turn and queued messages still go out. Claude is told that you stopped the command. For commands left running in the background, open **Details** on the background work line and stop them one by one.
-
 ## Commands and skills
 
 Type `/` for commands or `$` for [skills](./tools.md). Use `:skill-name` to insert editable local instructions. Start provider commands at the beginning of a message.

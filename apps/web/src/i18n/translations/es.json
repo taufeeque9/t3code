@@ -12768,7 +12768,7 @@
   "186c9831a7c1429d": ["Introduce el ID del agente tal como aparece en el ACP Registry, por ejemplo, ", ["example"], "."],
   "3368bf13f62b9406": [["provider"], " añadido"],
   "f0aac9d87b0a1a38": "ID del registro",
-  "0f76020eb2fe072e": ["Sign in to ", ["provider"]],
+  "0f76020eb2fe072e": ["Iniciar sesión en ", ["provider"]],
   "babcd67ab9473f54": "Detalles",
   "912790f27bfcf28f": "Nombre",
   "c4172aeb7f424acc": "Avanzado",

@@ -12014,7 +12014,7 @@
   "186c9831a7c1429d": ["ACP Registry에 등록된 에이전트 ID를 입력하세요(예: ", ["example"], ")."],
   "3368bf13f62b9406": [["provider"], " 추가됨"],
   "f0aac9d87b0a1a38": "레지스트리 ID",
-  "0f76020eb2fe072e": ["Sign in to ", ["provider"]],
+  "0f76020eb2fe072e": [["provider"], "에 로그인"],
   "babcd67ab9473f54": "세부 정보",
   "912790f27bfcf28f": "이름",
   "c4172aeb7f424acc": "고급",

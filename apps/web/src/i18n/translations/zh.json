@@ -11801,7 +11801,7 @@
   "186c9831a7c1429d": ["请输入 ACP Registry 中列出的智能体 ID，例如 ", ["example"], "。"],
   "3368bf13f62b9406": ["已添加 ", ["provider"]],
   "f0aac9d87b0a1a38": "注册表 ID",
-  "0f76020eb2fe072e": ["Sign in to ", ["provider"]],
+  "0f76020eb2fe072e": ["登录 ", ["provider"]],
   "babcd67ab9473f54": "详情",
   "912790f27bfcf28f": "名称",
   "c4172aeb7f424acc": "高级",

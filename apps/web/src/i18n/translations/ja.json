@@ -12850,7 +12850,7 @@
   "186c9831a7c1429d": ["ACP Registry に記載されているエージェントの ID を入力してください (例: ", ["example"], ")。"],
   "3368bf13f62b9406": [["provider"], " を追加しました"],
   "f0aac9d87b0a1a38": "レジストリ ID",
-  "0f76020eb2fe072e": ["Sign in to ", ["provider"]],
+  "0f76020eb2fe072e": [["provider"], " にサインイン"],
   "babcd67ab9473f54": "詳細",
   "912790f27bfcf28f": "名前",
   "c4172aeb7f424acc": "詳細設定",

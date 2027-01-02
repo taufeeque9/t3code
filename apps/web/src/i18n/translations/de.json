@@ -13022,7 +13022,7 @@
   "186c9831a7c1429d": ["Gib die ID des Agenten so ein, wie sie in der ACP Registry steht, zum Beispiel ", ["example"], "."],
   "3368bf13f62b9406": [["provider"], " hinzugefügt"],
   "f0aac9d87b0a1a38": "Registry-ID",
-  "0f76020eb2fe072e": ["Sign in to ", ["provider"]],
+  "0f76020eb2fe072e": ["Bei ", ["provider"], " anmelden"],
   "babcd67ab9473f54": "Details",
   "912790f27bfcf28f": "Name",
   "c4172aeb7f424acc": "Erweitert",
