@@ -3200,6 +3200,17 @@ export default function ChatView(props: ChatViewProps) {
     threadStarted: threadHasStarted(activeThread),
     settings,
     usageLimitSources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
+    providerInstanceEntries,
+    canSwitchAccount:
+      canOperateThread && multipleModelSelections === null && modelPickerLockedProvider === null,
+    switchDisabled: isSendBusy,
+    runningInstanceId: activeRuntime?.providerInstanceId,
+    backgroundTasks: pendingBackgroundTasks,
+    backgroundTurnItems: backgroundWorkTurnItems,
+    // Resume holds this lock too; the turn it is sending already has its account.
+    onSwitchAccount: (...pick) => {
+      if (!sendInFlightRef.current) onProviderModelSelectStable(...pick);
+    },
   });
   const feedbackBannerItems = feedbackSubmissions.flatMap((submission) => {
     const item = feedbackBannerItem(

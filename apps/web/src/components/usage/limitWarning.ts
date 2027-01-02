@@ -1,13 +1,21 @@
 /** Model-aware warnings for the account selected in the composer. */
+import type { ThreadStructureTurnItem } from "@t3tools/client-runtime/state/shell";
+import type { OrchestrationV2PendingBackgroundTask } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   ServerProviderUsageWindow,
   UsageLimitsReport,
 } from "@t3tools/contracts/providerUsageLimits";
+import type { UnifiedSettings } from "@t3tools/contracts/settings";
+import { isPullRequestWatchTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import {
   LIMIT_WARNING_PERCENT,
   usageWindowAppliesToModel,
   usageWindowModelScope,
 } from "@t3tools/shared/providerAccountPick";
+
+import { getAppModelOptionsForInstance } from "../../modelSelection";
+import { isProviderInstancePickerReady, type ProviderInstanceEntry } from "../../providerInstances";
 
 type LimitAccount = UsageLimitsReport["accounts"][number];
 
@@ -16,6 +24,11 @@ export interface LimitWarning {
   readonly windowLabel: string;
   readonly usedPercent: number;
   readonly availability: string;
+  /** The best-ranked account the thread can move to that has more left than the current one. */
+  readonly switchTarget: {
+    readonly instanceId: ProviderInstanceId;
+    readonly label: string;
+  } | null;
   /** Dismissals expire on reset or escalation from nearly spent to exhausted. */
   readonly key: string;
 }
@@ -32,6 +45,56 @@ function accountKey(account: LimitAccount) {
   return account.email?.trim().toLowerCase() || account.id;
 }
 
+/** The instances whose model picker rows offer this model. */
+export function instancesOfferingModel(
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+  settings: UnifiedSettings,
+  model: string,
+): ReadonlySet<ProviderInstanceId> {
+  return new Set(
+    entries
+      .filter(
+        (entry) =>
+          isProviderInstancePickerReady(entry) &&
+          entry.installed &&
+          entry.snapshot.auth.status !== "unauthenticated" &&
+          getAppModelOptionsForInstance(settings, entry).some(
+            (option) => option.slug === model && !option.isUnavailable,
+          ),
+      )
+      .map((entry) => entry.instanceId),
+  );
+}
+
+/**
+ * Whether the next message on `target` stops background work of the session on `running`.
+ * It does when the server resumes the same native conversation there; a portable handoff
+ * leaves the old session up. T3 Code runs pull request watches and delegated threads itself.
+ */
+export function switchStopsBackgroundWork(input: {
+  readonly running: ProviderInstanceEntry | undefined;
+  readonly target: ProviderInstanceEntry | undefined;
+  readonly tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
+  readonly turnItems: ReadonlyArray<ThreadStructureTurnItem>;
+}): boolean {
+  const { running, target } = input;
+  if (!running || !target || running.instanceId === target.instanceId) return false;
+  const resumes =
+    running.driverKind === target.driverKind &&
+    (running.driverKind === "claudeAgent" ||
+      (running.continuationGroupKey !== undefined &&
+        running.continuationGroupKey === target.continuationGroupKey));
+  const delegatedIds = new Set<string>(
+    input.turnItems.flatMap((item) =>
+      item.type === "subagent" && item.origin === "app_owned" ? [item.subagentId] : [],
+    ),
+  );
+  return (
+    resumes &&
+    input.tasks.some((task) => !isPullRequestWatchTask(task) && !delegatedIds.has(task.taskId))
+  );
+}
+
 /** Shared windows still apply when a model has its own additional allowance. */
 export function resolveLimitWarning(
   report: UsageLimitsReport | null,
@@ -39,6 +102,7 @@ export function resolveLimitWarning(
   model: string,
   hasUnreportedAccounts = false,
   login?: { readonly driver: string; readonly email: string | undefined },
+  switchableInstanceIds?: ReadonlySet<ProviderInstanceId>,
 ): LimitWarning | null {
   if (!report || instanceId === null) return null;
   // A report keeps one instance per login, so another instance of this login may stand in.
@@ -79,7 +143,11 @@ export function resolveLimitWarning(
   const selectedExhausted = relevantWindows.some(
     (window) => window.usedPercent >= 100 && !hasReset(window, now),
   );
-  const alternatives: Array<{ label: string; remaining: number }> = [];
+  const alternatives: Array<{
+    label: string;
+    remaining: number;
+    instanceId: ProviderInstanceId | undefined;
+  }> = [];
   const seen = new Set([accountKey(account)]);
   const nativeLabels = new Map(
     report.accounts
@@ -115,13 +183,25 @@ export function resolveLimitWarning(
       unknown = true;
       continue;
     }
+    // A hub reading stands for the account's local login, unless two logins share its email.
+    const logins = report.accounts.filter(
+      (reported) =>
+        reported.instanceId && reported.driver === candidate.driver && accountKey(reported) === key,
+    );
     alternatives.push({
+      instanceId: candidate.instanceId ?? (logins.length === 1 ? logins[0]?.instanceId : undefined),
       label: nativeLabels.get(key) ?? accountLabel(candidate),
       remaining:
         Math.floor((100 - Math.max(...windows.map((window) => window.usedPercent))) * 10) / 10,
     });
   }
   alternatives.sort((a, b) => b.remaining - a.remaining || a.label.localeCompare(b.label));
+  const switchTarget = alternatives.find(
+    ({ instanceId, remaining }) =>
+      instanceId !== undefined &&
+      switchableInstanceIds?.has(instanceId) &&
+      remaining > 100 - warningWindow.usedPercent,
+  );
   let availability: string;
   if (alternatives.length > 0) {
     const names = alternatives
@@ -145,6 +225,9 @@ export function resolveLimitWarning(
     windowLabel: warningWindow.label,
     usedPercent: warningWindow.usedPercent,
     availability,
+    switchTarget: switchTarget?.instanceId
+      ? { instanceId: switchTarget.instanceId, label: switchTarget.label }
+      : null,
     key: `${account.id}:${warningWindow.id}:${warningWindow.resetsAt ?? ""}:${warningWindow.usedPercent >= 100 ? "exhausted" : "near"}`,
   };
 }

@@ -12375,5 +12375,6 @@
   "fd4caa5d1b8e29b8": "高亮 标记 关键词 短语 正则 颜色 智能体 回复 highlight regex",
   "99d02b1e1f7dffe7": "限制",
   "3540494c185215cc": [["account"], ": ", ["percent"], "% of ", ["window"], " used"],
+  "1ceb9c8534b6c9e9": "切换后，你的下一条消息将停止此线程的后台工作。",
   "1c7ece27d50f1a51": "Dismiss limit warning"
 }

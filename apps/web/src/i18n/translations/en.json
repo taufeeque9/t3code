@@ -12814,5 +12814,6 @@
   "fd4caa5d1b8e29b8": "highlight keywords phrases regex colors agent replies mark skim",
   "99d02b1e1f7dffe7": "Limits",
   "3540494c185215cc": [["account"], ": ", ["percent"], "% of ", ["window"], " used"],
+  "1ceb9c8534b6c9e9": "After switching, your next message will stop this thread's background work.",
   "1c7ece27d50f1a51": "Dismiss limit warning"
 }

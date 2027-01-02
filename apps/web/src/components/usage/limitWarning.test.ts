@@ -1,8 +1,15 @@
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { UsageLimitsReport } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveLimitWarning } from "./limitWarning";
+import { deriveProviderInstanceEntries } from "../../providerInstances";
+import {
+  instancesOfferingModel,
+  resolveLimitWarning,
+  switchStopsBackgroundWork,
+} from "./limitWarning";
 
 const window = (id: string, label: string, usedPercent: number, resetsAt?: string) => ({
   id,
@@ -312,5 +319,139 @@ describe("Antigravity family buckets", () => {
     expect(
       resolveLimitWarning(report([antigravity]), "antigravity", "claude-sonnet-4-6")?.windowLabel,
     ).toBe("Claude & GPT (shared) · Weekly");
+  });
+});
+
+describe("the account to switch to", () => {
+  const model = "claude-fable-5";
+  const provider = (instanceId: string, overrides: Partial<ServerProvider> = {}) =>
+    ({
+      instanceId: ProviderInstanceId.make(instanceId),
+      driver: ProviderDriverKind.make("claudeAgent"),
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-09-08T00:00:00.000Z",
+      models: [{ slug: model, name: "Fable", isCustom: false, capabilities: {} }],
+      slashCommands: [],
+      skills: [],
+      ...overrides,
+    }) satisfies ServerProvider;
+  const targetFor = (
+    providers: ReadonlyArray<ServerProvider>,
+    accounts: UsageLimitsReport["accounts"],
+    used = 96,
+  ) =>
+    resolveLimitWarning(
+      report([account("a", "claude-a", [session(used)]), ...accounts]),
+      "claude-a",
+      model,
+      false,
+      undefined,
+      instancesOfferingModel(
+        deriveProviderInstanceEntries(providers),
+        DEFAULT_UNIFIED_SETTINGS,
+        model,
+      ),
+    )?.switchTarget ?? null;
+  const b = account("b", "claude-b", [session(50)]);
+  const c = account("c", "claude-c", [session(20)]);
+
+  it("is the listed account with the most left", () => {
+    expect(targetFor([provider("claude-b"), provider("claude-c")], [b, c])).toEqual({
+      instanceId: "claude-c",
+      label: "Claude c",
+    });
+  });
+
+  it.each<[string, Partial<ServerProvider>]>([
+    ["signed out", { auth: { status: "unauthenticated" } }],
+    ["disabled", { enabled: false }],
+    ["without the selected model", { models: [] }],
+  ])("skips an account that is %s", (_reason, overrides) => {
+    expect(targetFor([provider("claude-b"), provider("claude-c", overrides)], [b, c])).toEqual({
+      instanceId: "claude-b",
+      label: "Claude b",
+    });
+    expect(targetFor([provider("claude-c", overrides)], [c])).toBeNull();
+  });
+
+  it("skips another provider's account and one only a hub reports", () => {
+    const codex = ProviderDriverKind.make("codex");
+    expect(
+      targetFor(
+        [provider("codex-c", { driver: codex })],
+        [
+          { ...account("c", "codex-c", [session(0)]), driver: codex },
+          { ...b, instanceId: undefined, sourceLabel: "CLI Proxy" },
+        ],
+      ),
+    ).toBeNull();
+  });
+
+  it("is the local login of an account whose reading came from a hub", () => {
+    const native = {
+      ...b,
+      email: "b@example.com",
+      limits: { ...b.limits, unavailable: { reason: "probeFailed" as const } },
+    };
+    const hub = {
+      ...b,
+      id: "hub-b",
+      email: "b@example.com",
+      instanceId: undefined,
+      sourceLabel: "CLI Proxy",
+    };
+    expect(targetFor([provider("claude-b")], [native, hub])?.instanceId).toBe("claude-b");
+    const workspace = { ...native, id: "b2", instanceId: ProviderInstanceId.make("claude-b2") };
+    expect(targetFor([provider("claude-b")], [native, workspace, hub])).toBeNull();
+  });
+
+  it("is none when every other account is spent or has no more left than this one", () => {
+    const providers = [provider("claude-b")];
+    expect(targetFor(providers, [account("b", "claude-b", [session(100)])], 100)).toBeNull();
+    const nearlySpent = [account("b", "claude-b", [session(97)])];
+    expect(targetFor(providers, nearlySpent, 96)).toBeNull();
+    expect(targetFor(providers, nearlySpent, 100)?.instanceId).toBe("claude-b");
+  });
+});
+
+describe("switchStopsBackgroundWork", () => {
+  const entry = (instanceId: string, driver = "claudeAgent", groupKey = instanceId) =>
+    deriveProviderInstanceEntries([
+      {
+        instanceId: ProviderInstanceId.make(instanceId),
+        driver: ProviderDriverKind.make(driver),
+        continuation: { groupKey },
+      } as ServerProvider,
+    ])[0]!;
+  const command = { taskId: "dev-server", kind: "command" as const };
+  const stops = (input: Partial<Parameters<typeof switchStopsBackgroundWork>[0]>) =>
+    switchStopsBackgroundWork({
+      running: entry("claude-a"),
+      target: entry("claude-b"),
+      tasks: [command],
+      turnItems: [],
+      ...input,
+    });
+
+  it("matches the switches for which the server ends the old session", () => {
+    expect(stops({})).toBe(true);
+    expect(stops({ target: entry("claude-a") })).toBe(false);
+    const codex = entry("codex-a", "codex", "shared");
+    expect(stops({ running: codex, target: entry("codex-b", "codex", "shared") })).toBe(true);
+    expect(stops({ running: codex, target: entry("codex-b", "codex", "other") })).toBe(false);
+  });
+
+  it("leaves out work T3 Code runs outside the session", () => {
+    const delegated = { type: "subagent", origin: "app_owned", subagentId: "task-1" } as never;
+    const tasks = [
+      { taskId: "pull-request-watch:1", kind: "monitor" as const },
+      { taskId: "task-1", kind: "subagent" as const },
+    ];
+    expect(stops({ tasks, turnItems: [delegated] })).toBe(false);
+    expect(stops({ tasks: [...tasks, command], turnItems: [delegated] })).toBe(true);
   });
 });
