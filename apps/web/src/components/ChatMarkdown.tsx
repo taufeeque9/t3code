@@ -31,7 +31,6 @@ import {
   AuthPreviewOperateScope,
 } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ChatHighlightRule } from "@t3tools/contracts/chatHighlights";
 import type { EditorId } from "@t3tools/contracts/editor";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2MessageMediaSizes } from "@t3tools/contracts/orchestrationV2";
@@ -264,8 +263,7 @@ import {
 import { MarkdownExternalLinkContent } from "./chat/MarkdownExternalLink";
 import { MarkdownFileLink } from "./chat/MarkdownFileLink";
 import { canUseMarkdownFileShellActions } from "./chat/MarkdownFileLink.logic";
-import { chatHighlighter } from "./chat/markdownHighlights";
-import { HiddenThreadContext } from "./chat/backgroundThread";
+import { useChatHighlighter } from "./chat/useChatHighlighter";
 import { markdownFileChips, type MarkdownLinkBase } from "./chat/markdownFileChips";
 import { handleMarkdownFragmentClick } from "./chat/markdownFragments";
 import { markdownUrlTransform } from "./chat/markdownUrlTransform";
@@ -349,7 +347,6 @@ export interface ChatMarkdownContextReference {
 
 const EMPTY_MARKDOWN_SKILLS: ReadonlyArray<ProviderMentionSkill> = [];
 const NO_EXTENSIONS: MarkdownExtensions = {};
-const NO_HIGHLIGHT_RULES: ReadonlyArray<ChatHighlightRule> = [];
 const shownStreamingIds = new Set<string>();
 
 const ARTIFACT_TEMPLATE_ICON_BY_KIND = {
@@ -2700,12 +2697,7 @@ function ChatMarkdown({
   speechOffsets = false,
   ...props
 }: ChatMarkdownProps) {
-  // A thread hidden under Settings stays mounted; skipping its highlights keeps Settings
-  // responsive while a slow rule is being fixed there.
-  const hiddenThread = use(HiddenThreadContext);
-  const highlightSettings = useClientSettings((settings) =>
-    highlightRules && !hiddenThread ? settings.chatHighlightRules : NO_HIGHLIGHT_RULES,
-  );
+  const highlight = useChatHighlighter(highlightRules);
   const { isStreaming, streamingId } = props;
   // Merging the blocks at completion would clear the reader's selection and reset code wrapping.
   const [streamedId, setStreamedId] = useState(isStreaming ? streamingId : undefined);
@@ -2749,7 +2741,7 @@ function ChatMarkdown({
         ? getPrefixTextFlags(streamingBlocks.finished).hasInsight ||
           streamingBlocks.tail.includes("★ Insight")
         : text.includes("★ Insight")),
-    highlight: chatHighlighter(highlightSettings),
+    highlight,
   });
   const linkRevision = tree ? recordMarkdownLinkSources(tree, text) : 0;
   const sources = tree ? (

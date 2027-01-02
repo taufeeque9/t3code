@@ -51,9 +51,6 @@ On web or desktop open **Diff** in the right panel. In the source picker choose 
 
 Use **Git actions** to commit, push and open a PR. In **Pull requests**, draft comments stay local until submitted. **Load new commits** before submitting or merging if the branch changed. On mobile choose **Work on PR** to start a worktree on that branch.
 
-- On GitHub, assign people from the pull request's summary.
-- A project cloned from your fork, with the original as `upstream`, lists the fork's pull requests. Pull requests of initialized top-level submodules are listed too, and actions on them run in the submodule's directory. Start work on those from web or desktop.
-
 - Enable **Settings → Source control & issues → Review guides**, then **Guide → Write guide** for a Claude, Codex or Grok Build walkthrough. Use **Rewrite guide** after pushes.
 - To route PRs through another machine signed into the same account, enable **Settings → Environments → Pull request sharing** (**Pull request routing** on mobile) on both. Grant **Read and act** only to machines you control.
 

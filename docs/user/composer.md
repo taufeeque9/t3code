@@ -29,14 +29,6 @@ After a stop or restart, choose **Resume** in an empty composer to release pause
 
 On web and desktop, `Cmd/Ctrl+S` stashes a draft after uploads finish. Press it in an empty composer to restore. Uploaded files require the original environment and expire after 24 hours. Choose **Attach again** if needed. Use Up and Down in an empty composer to recall sent prompts.
 
-## Highlight phrases in replies
-
-On web and desktop, replies tint phrases worth noticing, such as a question for you or something that was pushed. Edit the rules in **Settings → Chat → Highlights**. They stay on this device. Phrases match whole words in any case. Turn on **Regex** for a JavaScript expression. Nested repetition such as `(a+)+` is rejected.
-
-## Stop one command
-
-On web and desktop with Claude or Codex, choose **Stop** on a running command's row to end only that command. The turn and queued messages continue, and Claude is told that you stopped it. For commands left in the background, open **Details** on the background work line.
-
 ## Edit an earlier prompt
 
 Choose **Edit from here** on web or desktop. **Revert and keep changes** rewinds the conversation and preserves files. **Revert files too** restores the checkpoint, **discarding your own later edits**. It requires an unshared worktree. Rewind needs provider support and can't undo external actions.
@@ -45,7 +37,7 @@ Choose **Edit from here** on web or desktop. **Revert and keep changes** rewinds
 
 Type `/` for commands or `$` for [skills](./tools.md). Use `:skill-name` to insert editable local instructions. Start provider commands at the beginning of a message.
 
-- `/compact` reduces context where supported. On web and desktop, the circle beside Send shows context usage and offers **Compact context**. `/clear` starts a new session with earlier messages still visible.
+- `/compact` reduces context where supported. `/clear` starts a new session with earlier messages still visible.
 - `/fork` starts another thread through the last completed reply. Use [side chats](./thread-sidebar.md#side-chats) for a quick question.
 - If a tool change hasn't applied, run **Restart agent session** from the command palette.
 

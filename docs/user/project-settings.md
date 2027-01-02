@@ -6,7 +6,7 @@ In **Settings → Projects** pin, archive or restore a project (under **Organize
 
 ## Worktree settings
 
-In **Settings → Worktrees**, choose branch naming, submodule depth and the location for new worktrees. New worktrees start on a temporary branch under your static prefix, such as `t3/a1b2c3d4`. If a folder inside another repo can't start a worktree, add the repo root or initialize and commit a separate repo there.
+In **Settings → Worktrees**, choose branch naming, submodule depth and the location for new worktrees. If a folder inside another repo can't start a worktree, add the repo root or initialize and commit a separate repo there.
 
 For sparse checkout set `worktreeSparsePatternsPath` in `t3.json` to a repo-relative file of non-cone Git patterns (Git 2.35+). Select **Skip** for submodules to avoid initializing excluded ones. See [multi-repo projects](./multi-repo-projects.md).
 

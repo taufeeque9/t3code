@@ -18,6 +18,7 @@ To work from a [phone or browser](./remote-access.md), keep that computer awake.
 
 - [Install, sign in and import conversations](./install.md)
 - [FAQ and licenses](./faq.md)
+- [What this fork adds](./custom-fork.md)
 
 ### Everyday workflow
 

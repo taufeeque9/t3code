@@ -51,6 +51,17 @@ This checkout is Taufeeque's maintained fork. Its deployment branch and installe
 - Never replace the installed app while a provider session is starting or running. The updater requires ten continuous idle minutes, and it must never initiate, schedule, or automate quitting T3 Code. If an update is ready, leave it staged until Taufeeque quits the app manually.
 - The custom app installs at `/Applications/T3 Code Custom.app` with bundle id `com.taufeeque.t3code-custom`. Keep the official T3 Code app as a fallback, but never run both concurrently because they intentionally share `~/.t3` state.
 
+### Writing a fork change so upstream still merges
+
+Upstream lands hundreds of commits a day, so every upstream line the fork edits is a likely conflict.
+
+- Put the logic in a fork-owned file and call it from one line of upstream's. Keep the edit in place when a split would copy upstream logic or pass half a function's state across.
+- Leave upstream's lines where and how they are: no moving, re-indenting or reordering imports.
+- Add to a list beside a related entry. Both sides appending at its end conflict every time, though lists whose order matters keep that order.
+- Put the fork's tests in `<name>.fork.test.ts` beside upstream's file, unless they need most of its harness. Put user docs in `docs/user/custom-fork.md`.
+
+Merge upstream with `scripts/custom/merge-upstream.sh`, following "Merging upstream" in `docs/operations/custom-fork-changes.md`.
+
 ### When upstream implements something the fork already has
 
 Every fork feature that upstream reimplements is a merge conflict forever, so

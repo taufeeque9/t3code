@@ -20,6 +20,25 @@ Client additions below are web/desktop only unless mobile is explicitly listed.
 Fork UI strings use upstream's GT v12 tagged templates (`` gt`…` ``, `` msg`…` ``);
 after a catalog re-key, regenerate and port the fork's translations by English text.
 
+## Merging upstream
+
+On a temporary branch, run `scripts/custom/merge-upstream.sh merge`. It lists the files to
+resolve by hand. Stage those, then run `scripts/custom/merge-upstream.sh finish`, which installs,
+regenerates the generated files and commits. The weekly workflow runs the same two steps.
+
+- Translation catalogs merge by key (`merge-catalog.ts`). A key left with conflict markers was
+  changed differently on each side, or repeated in one file: normally keep upstream's translation.
+- `*.graphql.ts` and `assets.generated.ts` stay unmerged until `finish` rewrites them from their
+  sources, so resolve the `.graphql` file instead.
+
+Most conflicts repeat from merge to merge: in the ten merges to 2027-01-01, catalogs and generated
+files were 199 of 567 conflicted files and the migration ledger 31. Two things that look like fixes
+are not. A syntax-aware merge driver (mergiraf) silently dropped two decisions in the eleven clean
+results read by hand, and merging daily still conflicts on most days.
+
+The fork's user documentation is `docs/user/custom-fork.md`. Edit an upstream guide only where its
+text would be wrong for the fork.
+
 ## Keep: no upstream equivalent
 
 ### Custom desktop build and self-updater
@@ -133,7 +152,7 @@ hand-off proceed but still refuses `restart_and_resume`; the fork's detach runs
 before it. Drop this
 once upstream lets an instance switch end background work.
 
-`docs/user/providers-claude.md` describes the switch.
+`docs/user/providers-claude.md` describes the switch, since upstream's text there is wrong for it.
 
 Sharing a transcript tree through symlinks avoids copying. Distinct directories
 are supported without changing their links or account credentials. Claude ↔
@@ -540,7 +559,6 @@ prefix (`tf-c/<hex>`), still recognising upstream's `t3` and legacy shapes.
 - `apps/server/src/orchestration-v2/ThreadLaunchService.ts` passes the project's
   `branchNamePrefix`, and upstream's `TaskFolders.create` reads it to flatten a
   temporary name nested under an existing prefix branch
-- `docs/user/project-settings.md`: one sentence under "Worktree branch names"
 
 Mobile still sends `t3/<hex>` names, which the server recognises and renames.
 Upstream formats the temporary name itself in static mode (from its prefix,
@@ -555,19 +573,16 @@ names temporary branches from its prefix setting.
 The retired sidebar search left migration ID 50, `ProjectionThreadSearchUnits`,
 in installed databases. Keep that migration and its unused table. Upstream's
 migrations from ID 50 onward run one ID later here (`OrchestrationV2` is 56).
-Preserve every released ID/name pair in `Migrations.ts`; renumbering would make
-a later schema change look already applied. `FIRST_V2_MIGRATION_ID` is 56 for the same reason, and
-`Migrations.test.ts` names IDs one higher than upstream's copy, and its file
-registration check compares names only. Upstream's migrations through 192 land at fork IDs through 193,
-and upstream's per-migration tests run one ID later. `Migrations.ts` also names IDs outside its
-table, each shifted by one: `LONG_MIGRATION_IDS`, `LATEST_DEADLINE_BREAKING_MIGRATION_ID`, and the
-prefetch check in `runMigrations`. Comments keep upstream's numbers, which match the file names.
-Upstream deleted most per-migration tests (#49319); the fork's ID-shifted copies
-went with them.
-Append incoming upstream migrations
-at the next free fork ID and adjust tests that name migration IDs, including
-the dev-database migration test. Git merges upstream's new rows without a
-conflict and with upstream's numbers, so check the end of the list after every merge.
+Preserve every released ID/name pair; renumbering would make a later schema change look
+already applied.
+
+`Migrations.ts` keeps upstream's table and numbers, and `forkMigrationIds.ts` adds the fork's
+row and converts the rest. Take upstream's rows as they come, with upstream's numbers. A new ID
+that upstream names outside the table needs `forkMigrationId` around it, as
+`LATEST_DEADLINE_BREAKING_MIGRATION_ID`, `FIRST_V2_MIGRATION_ID`, `LONG_MIGRATION_IDS` and the
+prefetch check in `runMigrations` have. Tests name recorded IDs, one higher than upstream's copy
+from 50 on, so shift the IDs in upstream's new migration tests, including the dev-database one.
+`Migrations.test.ts` checks every migration file against the ID it is recorded under.
 
 `scripts/fixtures/desktop-launch/statev2.sqlite` carries the fork's ledger too, with
 migration 50's tables added, and `Migrations.test.ts` upgrades it. If upstream replaces
@@ -582,8 +597,7 @@ removed; the implementations remain upstream-owned. Upstream's
 manifest, so a wrong shift stops the app instead of warning: before promoting a
 ledger change, compare the manifest with a copy of the live `statev2.sqlite`.
 
-**On conflict:** preserve the fork's ledger while taking upstream's migration
-implementations. Retiring a feature does not retire its applied migration.
+**On conflict:** take upstream's rows and keep the calls into `forkMigrationIds.ts`. Retiring a feature does not retire its applied migration.
 
 ### Monthly spend amounts
 
@@ -766,15 +780,15 @@ per-device rule list, each rule with its own color.
   settings array and then by its enabled rules, and ChatMarkdown's `parseOptions`
   keys its options by that transform, so each configuration has one shared
   renderer and parse cache, and streaming keeps block splitting.
-- `ChatMarkdown.tsx` takes `highlightRules`, and skips it in a thread hidden under
-  a modal route (`HiddenThreadContext`); `TimelineAssistantRows.tsx` sets it for
+- `ChatMarkdown.tsx` takes `highlightRules` and passes it to `useChatHighlighter.ts`, which
+  skips a thread hidden under a modal route (`HiddenThreadContext`); `TimelineAssistantRows.tsx` sets it for
   assistant and sent messages only. `index.css` styles `mark.chat-highlight`.
   `packages/shared/src/markdownClipboard.ts` unwraps highlights (marked by
   `CHAT_HIGHLIGHT_ATTRIBUTE` in contracts) and merges the text they split
   before serializing a copy.
 - `apps/web/src/components/settings/ChatHighlightsSettings.tsx`, the Highlights
   section in `ChatSettingsPanel` and Restore defaults (`SettingsPanels.tsx`), its
-  settings-search entry, translations, and `docs/user/composer.md`.
+  settings-search entry, and translations.
 - Mobile is not supported: it renders replies through a separate native markdown
   library.
 

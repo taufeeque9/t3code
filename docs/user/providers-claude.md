@@ -14,18 +14,12 @@ CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
 Add a second Claude instance with **Add provider** in **Settings → Providers**, pointing **Config folder** to `~/.claude_personal` (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
 
 - An existing thread can switch to another Claude account and resume its session. With separate config directories, T3 Code copies the session's history to the new account first. Background work on the previous account ends, and the agent is told what to restart.
-- New threads and subagents start on the signed-in account with the best remaining usage for the model. An account you or the agent pick wins. To keep the default account, turn off **Settings → Providers → Pick account by usage**. This also applies to Codex accounts.
-- A scheduled task whose account is signed out or out of usage runs on another account of that provider that has its model. If none can run it, the task fails without opening a thread. A task bound to a thread moves that thread.
 - Put API keys and endpoint overrides in **Environment variables** (not **Launch arguments**).
 - Paths in `--settings` and `--append-system-prompt-file` expand `~` to the server's home directory; other relative paths resolve from the thread's workspace.
 
 ## Compact long conversations
 
 Send `/compact` or set **Auto-compact after** on the instance. For threads over 200k tokens use **Settings → Providers → Advanced → Compact idle threads**. Once Claude's prompt cache expires, web and desktop show a **Compact** button that compacts and then sends. Enter and Send keep full history. Mobile compacts first unless you tap its chip. Choose **Never** to disable idle and scheduled compaction. **Settings → Labs → Background compaction** can use tokens even for unused summaries. Set `"precomputeCompactionEnabled": false` in Claude settings to skip them.
-
-## Safeguard refusals
-
-Choose a **Safeguard fallback model** in **Settings → Providers → Advanced** to continue a thread on another model, from any provider, when Claude's safeguards stop a turn. The thread and its queued messages stay on that model until you pick another. Claude Code can try another Claude model first. Set `"switchModelsOnFlag": false` in Claude settings to skip that. Refused Claude subagents fail instead.
 
 ## Skills and MCP sign-in
 
