@@ -34,7 +34,8 @@ regenerates the generated files and commits. The weekly workflow runs the same t
 Most conflicts repeat from merge to merge: in the ten merges to 2027-01-01, catalogs and generated
 files were 199 of 567 conflicted files and the migration ledger 31. Two things that look like fixes
 are not. A syntax-aware merge driver (mergiraf) silently dropped two decisions in the eleven clean
-results read by hand, and merging daily still conflicts on most days.
+results read by hand. Merging daily would still need a person: the first day of upstream commits
+after a merge already conflicted in source files in eight of those ten replays.
 
 The fork's user documentation is `docs/user/custom-fork.md`. Edit an upstream guide only where its
 text would be wrong for the fork.
@@ -577,10 +578,10 @@ Preserve every released ID/name pair; renumbering would make a later schema chan
 already applied.
 
 `Migrations.ts` keeps upstream's table and numbers, and `forkMigrationIds.ts` adds the fork's
-row and converts the rest. Take upstream's rows as they come, with upstream's numbers. A new ID
-that upstream names outside the table needs `forkMigrationId` around it, as
-`LATEST_DEADLINE_BREAKING_MIGRATION_ID`, `FIRST_V2_MIGRATION_ID`, `LONG_MIGRATION_IDS` and the
-prefetch check in `runMigrations` have. Tests name recorded IDs, one higher than upstream's copy
+row and converts the rest. Take upstream's rows as they come, with upstream's numbers, also in
+`LONG_MIGRATION_IDS` and the prefetch check in `runMigrations`, which already convert. A new
+constant that upstream names outside those needs `forkMigrationId` around it, as
+`LATEST_DEADLINE_BREAKING_MIGRATION_ID` and `FIRST_V2_MIGRATION_ID` have. Tests name recorded IDs, one higher than upstream's copy
 from 50 on, so shift the IDs in upstream's new migration tests, including the dev-database one.
 `Migrations.test.ts` checks every migration file against the ID it is recorded under.
 

@@ -1,4 +1,4 @@
 apps/*/src/i18n/translations/*.json merge=t3-catalog
-apps/server/src/**/*.graphql.ts merge=t3-generated
-packages/*/src/**/*.graphql.ts merge=t3-generated
+apps/**/*.graphql.ts merge=t3-generated
+packages/**/*.graphql.ts merge=t3-generated
 packages/shared/src/htmlRender/assets.generated.ts merge=t3-generated
