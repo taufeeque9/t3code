@@ -21,6 +21,13 @@ jobs:
           ref: custom
           fetch-depth: 0
 
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: false
+
       - name: Merge upstream
         id: merge
         env:
@@ -40,12 +47,11 @@ jobs:
 
           sync_branch="automation/upstream-sync-${GITHUB_RUN_ID}"
           git switch -c "$sync_branch"
-          if ! git merge --no-ff upstream/main -m "chore: merge upstream main"; then
-            echo "::error::Upstream main conflicts with custom in:"
-            git diff --name-only --diff-filter=U
-            git merge --abort
+          if ! scripts/custom/merge-upstream.sh merge; then
+            echo "::error::Upstream main conflicts with custom; the files are listed above."
             exit 1
           fi
+          scripts/custom/merge-upstream.sh finish
 
           git push origin "$sync_branch"
           {
@@ -53,14 +59,6 @@ jobs:
             echo "sync_branch=$sync_branch"
             echo "sync_sha=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
-
-      - name: Setup Vite+
-        if: steps.merge.outputs.changed == 'true'
-        uses: voidzero-dev/setup-vp@v1
-        with:
-          node-version-file: package.json
-          cache: true
-          run-install: true
 
       - name: Install browser secret helper build libraries
         run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
@@ -71,7 +69,7 @@ jobs:
           vp test run apps/web/src/components/chat/MessagesTimeline.logic.test.ts apps/web/src/components/chat/userMessageFork.test.ts
           vp test run packages/shared/src/git.test.ts
           vp test run scripts/build-desktop-artifact.test.ts
-          vp test run scripts/custom/update-installed-app.test.ts
+          vp test run scripts/custom
           vp test run apps/server/src/provider/Drivers/ClaudeSessionHistory.test.ts apps/server/src/orchestration-v2/ProviderSessionTransitionPolicy.test.ts
           vp test run apps/server/stories/claude-account-switch.story.ts apps/server/stories/stop-hook-delegated-result.story.ts apps/server/stories/RefusalFallback.story.ts
           vp run build:desktop
