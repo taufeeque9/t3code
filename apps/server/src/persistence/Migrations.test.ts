@@ -20,6 +20,7 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
+import { forkMigrationId } from "./forkMigrationIds.ts";
 import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 56);
@@ -374,11 +375,17 @@ it.effect("registers every migration file", () =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const dir = path.join(import.meta.dirname, "Migrations");
-    // The fork's ledger runs one ID past upstream's file numbers from 50 on.
     const files = (yield* fs.readDirectory(dir)).flatMap((name) => {
-      const match = /^\d+_(\w+)\.ts$/.exec(name);
-      return match ? [match[1]] : [];
+      const match = /^(\d+)_(\w+)\.ts$/.exec(name);
+      if (!match) return [];
+      const id = Number(match[1]);
+      // Files keep upstream's numbers; only the fork's own migration is recorded under its own.
+      const recorded = match[2] === "ProjectionThreadSearchUnits" ? id : forkMigrationId(id);
+      return [[recorded, match[2]] as const];
     });
-    assert.deepStrictEqual(files.toSorted(), migrationManifest.map(([, name]) => name).toSorted());
+    assert.deepStrictEqual(
+      files.toSorted(([a], [b]) => a - b),
+      migrationManifest,
+    );
   }).pipe(Effect.provide(NodeServices.layer)),
 );
