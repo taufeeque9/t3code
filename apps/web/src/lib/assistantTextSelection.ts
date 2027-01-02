@@ -25,6 +25,8 @@ export type AssistantCitationSourceAnchor = {
   viewport: HTMLElement;
   /** Where Cite was clicked, relative to `source`. */
   clickedAt?: { x: number; y: number };
+  /** The range is a whole block, whose last line can be short: line the box up with that line's start. */
+  wholeBlock?: boolean;
 };
 
 /** Undefined for the full-screen preview, which is outside the timeline and closes on Cite. */
@@ -176,7 +178,7 @@ function selectedTextBoundary(range: Range, node: Node, last: boolean): Text | n
 
 export function captureAssistantTextSelection(
   viewport: HTMLElement,
-  selection: Selection | null,
+  selection: Pick<Selection, "isCollapsed" | "rangeCount" | "getRangeAt"> | null,
 ): { source: HTMLElement; selector: AssistantTextSelector; range: Range } | null {
   if (selection === null || selection.isCollapsed || selection.rangeCount !== 1) return null;
   const range = selection.getRangeAt(0).cloneRange();

@@ -34,6 +34,7 @@ import {
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   decodeComposerContextFragment,
@@ -49,7 +50,7 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import { expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, commands, page, userEvent } from "vite-plus/test/browser";
 
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
@@ -1160,6 +1161,191 @@ it("copies selected Markdown and user context chips in a thread pop-out", async 
     decodeComposerContextFragment(userClipboardData.getData(COMPOSER_CONTEXT_CLIPBOARD_MIME))
       ?.records,
   ).toEqual([terminalRecord]);
+});
+
+describe("citing a whole block", () => {
+  const REPLY = `Three things need an answer.
+
+- Keep the old cache
+  - Its warm copy too
+- Rename the [flag](https://example.com)
+
+| Step | Owner |
+| --- | --- |
+| Deploy | Robin |
+
+\`\`\`sh
+make deploy
+\`\`\`
+
+Shall I start?`;
+
+  const withReply = (thread: ReturnType<typeof threadWithHistory>) => ({
+    ...thread,
+    items: thread.items.map((item) =>
+      item.type === "assistant_message" ? { ...item, text: REPLY } : item,
+    ),
+  });
+  const chipsIn = (prompt: string | null) =>
+    collectAssistantCitations(prompt ?? "").map(({ citation }) => [
+      citation.text,
+      citation.comment,
+    ]);
+
+  async function openReply(name: string) {
+    const thread = threadWithHistory(name, 1);
+    const environment = installFakeEnvironment([withReply(thread)]);
+    const app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+    await expect.element(page.getByText("Shall I start?")).toBeVisible();
+    const prompt = () => readComposerDraftPrompt(scopeThreadRef(ENVIRONMENT_ID, thread.id)) ?? "";
+    return {
+      prompt,
+      chips: () => chipsIn(prompt()),
+      async [Symbol.asyncDispose]() {
+        await app[Symbol.asyncDispose]();
+        environment[Symbol.dispose]();
+      },
+    };
+  }
+
+  const comment = page.getByLabelText("Comment on selected text");
+  const altClick = (text: string) =>
+    userEvent.click(page.getByText(text, { exact: true }), { modifiers: ["Alt"] });
+
+  it("cites a clicked block and steps through the reply, leaving chips in order", async () => {
+    await using reply = await openReply("cite-steps");
+    await userEvent.click(page.getByTestId("composer-editor"));
+    await userEvent.keyboard("Re:");
+
+    await altClick("Three things need an answer.");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("one{Alt>}{Enter}{/Alt}");
+    await expect.element(comment).toHaveValue("");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("two{Alt>}{Enter}{/Alt}");
+    await vi.waitFor(() => expect(reply.chips().at(-1)?.[0]).toBe("Its warm copy too"));
+    await expect.element(comment).toHaveFocus();
+    // No comment: the nested item's chip goes away again.
+    await userEvent.keyboard("{Alt>}{Enter}{/Alt}");
+    await vi.waitFor(() => expect(reply.chips().at(-1)?.[0]).toBe("Rename the flag"));
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("three{Enter}");
+    await expect.element(comment).not.toBeInTheDocument();
+    await expect.element(page.getByTestId("composer-editor")).toHaveFocus();
+    await userEvent.keyboard("done");
+
+    await vi.waitFor(() => expect(reply.prompt()).toMatch(/^Re: \[.*\) done$/));
+    expect(reply.chips()).toEqual([
+      ["Three things need an answer.", "one"],
+      ["Keep the old cache", "two"],
+      ["Rename the flag", "three"],
+    ]);
+  });
+
+  it("steps from a reopened chip, which later gives focus back to the composer", async () => {
+    await using reply = await openReply("cite-reopened");
+    const editor = page.getByTestId("composer-editor");
+    const reopenFirst = () =>
+      userEvent.click(page.getByRole("button", { name: "Edit citation comment" }).first());
+
+    await altClick("Three things need an answer.");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("one{Enter}");
+    await expect.element(editor).toHaveFocus();
+    await reopenFirst();
+    await expect.element(comment).toHaveValue("one");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("!{Alt>}{Enter}{/Alt}");
+    await expect.element(comment).toHaveValue("");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("two{Enter}");
+    await expect.element(editor).toHaveFocus();
+    await reopenFirst();
+    await expect.element(comment).toHaveValue("one!");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("!{Enter}");
+    await expect.element(comment).not.toBeInTheDocument();
+    await expect.element(editor).toHaveFocus();
+
+    expect(reply.chips()).toEqual([
+      ["Three things need an answer.", "one!!"],
+      ["Keep the old cache", "two"],
+    ]);
+  });
+
+  it("keeps an open comment when another block is clicked, and saves at the last block", async () => {
+    await using reply = await openReply("cite-clicks");
+
+    await altClick("Robin");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("not Robin");
+    await altClick("Shall I start?");
+    await vi.waitFor(() => expect(reply.chips()).toHaveLength(2));
+    await expect.element(comment).toHaveValue("");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("yes{Alt>}{Enter}{/Alt}");
+    await expect.element(comment).not.toBeInTheDocument();
+    await expect.element(page.getByTestId("composer-editor")).toHaveFocus();
+
+    expect(reply.chips()).toEqual([
+      ["Deploy\nRobin", "not Robin"],
+      ["Shall I start?", "yes"],
+    ]);
+  });
+
+  it("ignores a drag, a click that clears a selection, and a click without Alt", async () => {
+    await using reply = await openReply("cite-ignored");
+    const intro = page.getByText("Three things need an answer.", { exact: true });
+    const element = intro.element();
+
+    await userEvent.click(intro);
+    const { left, top } = element.getBoundingClientRect();
+    const at = { bubbles: true, altKey: true, clientX: left + 5, clientY: top + 5 };
+    element.dispatchEvent(new PointerEvent("pointerdown", at));
+    element.dispatchEvent(new MouseEvent("click", { ...at, clientX: left + 60 }));
+    document.getSelection()!.selectAllChildren(element);
+    await altClick("Three things need an answer.");
+    await expect.element(comment).not.toBeInTheDocument();
+    expect(reply.chips()).toEqual([]);
+
+    await altClick("Three things need an answer.");
+    await expect.element(comment).toHaveFocus();
+  });
+
+  it("only saves a side chat's chip that cites the main chat", async () => {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    await using _viewport = {
+      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+    };
+    await page.viewport(1400, 900);
+    const parent = withReply(threadWithHistory("cite-parent", 1));
+    const side = { ...threadWithHistory("cite-side", 1), sideChatOf: parent.id };
+    const parentRef = scopeThreadRef(ENVIRONMENT_ID, parent.id);
+    const sideRef = scopeThreadRef(ENVIRONMENT_ID, side.id);
+    using _environment = installFakeEnvironment([parent, side], { acceptCommands: true });
+    await using _app = await openApp(`/${ENVIRONMENT_ID}/${parent.id}`);
+    await altClick("Three things need an answer.");
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(comment).not.toBeInTheDocument();
+    const { setPrompt } = useComposerDraftStore.getState();
+    act(() => {
+      setPrompt(sideRef, readComposerDraftPrompt(parentRef) ?? "");
+      setPrompt(parentRef, "");
+      useRightPanelStore.getState().openThread(parentRef, side.id);
+    });
+
+    const pane = page.getByTestId("side-thread-pane");
+    await userEvent.click(pane.getByRole("button", { name: "Add comment to citation" }));
+    await expect.element(comment).toHaveFocus();
+    await userEvent.keyboard("one{Alt>}{Enter}{/Alt}");
+    await expect.element(comment).not.toBeInTheDocument();
+    await expect.element(pane.getByTestId("composer-editor")).toHaveFocus();
+    expect(chipsIn(readComposerDraftPrompt(sideRef))).toEqual([
+      ["Three things need an answer.", "one"],
+    ]);
+    expect(readComposerDraftPrompt(parentRef)).toBe("");
+  });
 });
 
 it("accepts a suggested prompt when clicking the Tab hint", async () => {

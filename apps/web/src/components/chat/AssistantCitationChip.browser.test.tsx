@@ -236,7 +236,7 @@ describe("citation comment source disappearance", () => {
 });
 
 describe("citation comment Enter shortcuts", () => {
-  it("does not save on Alt+Enter, Ctrl+Alt+Enter, or a held Enter", async () => {
+  it("does not save on Ctrl+Alt+Enter, a held Alt+Enter, or a held Enter", async () => {
     using source = setup();
     const onSave = vi.fn(() => false);
     const onSaveAndSend = vi.fn(() => false);
@@ -244,7 +244,7 @@ describe("citation comment Enter shortcuts", () => {
     await typeComment("draft");
 
     const press = (init: KeyboardEventInit) => pressKey(textarea()!, "Enter", init);
-    await press({ altKey: true });
+    await press({ altKey: true, repeat: true });
     await press({ altKey: true, ctrlKey: true });
     // Still prevented, so holding Enter does not add new lines to the comment.
     expect((await press({ repeat: true })).defaultPrevented).toBe(true);
@@ -417,6 +417,29 @@ describe("citation comment voice persistence across thread switches", () => {
       </>
     );
   }
+
+  it("waits for the transcript on Alt+Enter", async () => {
+    using source = setup();
+    chooseAudioDestination({
+      kind: "environment",
+      environmentId: EnvironmentId.make("environment"),
+    });
+    const finishTranscript = deferTranscript();
+    const onSave = vi.fn(() => true);
+    await using _screen = await mount(source.sourceAnchor, onSave);
+    await typeComment("Prefix");
+    await startDictation();
+    await act(async () => {
+      textarea()!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true }),
+      );
+    });
+    expect(onSave).not.toHaveBeenCalled();
+    await finishTranscript("dictated comment");
+    await vi.waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith("Prefix dictated comment"),
+    );
+  });
 
   it("preserves an in-flight citation comment transcript on thread A after switching to thread B", async () => {
     using source = setup();

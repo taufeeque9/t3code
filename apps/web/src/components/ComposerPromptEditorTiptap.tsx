@@ -703,7 +703,7 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
   };
 
   const removeOnCancel = commentTarget?.removeOnCancel;
-  const onRemove = () => {
+  const onRemove = (focusComposer = true) => {
     if (!removeOnCancel) return;
     const pos = nodePos();
     if (pos === null) return;
@@ -715,11 +715,11 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
     const to = removeOnCancel.after && doc.textBetween(end, end + 1) === " " ? end + 1 : end;
     // A read-only composer (dictation) can still receive a new citation, so Cancel must undo it.
     const chain = editor.chain();
-    (editor.isEditable ? chain.focus() : chain).deleteRange({ from, to }).run();
+    (editor.isEditable && focusComposer ? chain.focus() : chain).deleteRange({ from, to }).run();
   };
 
   const sentRef = useRef(false);
-  const onRestoreFocus = () => {
+  const onRestoreFocus = (focusComposer = true) => {
     const sent = sentRef.current;
     sentRef.current = false;
     if (!editor.isEditable) return;
@@ -737,7 +737,8 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
       doc.textBetween(end, end + 1) === " " && doc.resolve(end).end() === end + 1;
     const caret = trailingSpace ? end + 1 : end;
     // The send's controlled rewrite may still be pending; emitting this caret move would restore the old prompt.
-    editor.chain().setMeta(SILENT_SELECTION_META, sent).focus(caret).run();
+    const chain = editor.chain().setMeta(SILENT_SELECTION_META, sent);
+    (focusComposer ? chain.focus(caret) : chain.setTextSelection(caret)).run();
   };
 
   return (

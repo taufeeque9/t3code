@@ -39,6 +39,7 @@ import { resolveAssistantCitationCommentDismissal } from "./assistantCitationCom
 import { observeAssistantCitationCommentSource } from "./AssistantCitationSource";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import { textDirection } from "~/textDirection";
+import { nextBlockCiter } from "./useCiteBlock";
 
 function useCitationSourceLinkProps(citation: AssistantCitation) {
   const navigate = useNavigate();
@@ -231,11 +232,13 @@ export function AssistantCitationChip({
     sourceAnchor?: AssistantCitationSourceAnchor | undefined;
     speechTarget?: AssistantCitationSpeechTarget | undefined;
     onOpenChange: (open: boolean) => void;
-    onCancel?: () => void;
+    /** Removes the chip its box opened on; false leaves focus for the next box. */
+    onCancel?: (focusComposer?: boolean) => void;
     onSave: (comment: string) => boolean;
     onSaveAndSend?: (comment: string) => boolean;
     onDraftChange?: (comment: string) => void;
-    onRestoreFocus?: () => void;
+    /** Puts the caret behind the chip; false leaves focus for the next box. */
+    onRestoreFocus?: (focusComposer?: boolean) => void;
   };
 }) {
   const gt = useGT();
@@ -254,6 +257,7 @@ export function AssistantCitationChip({
   }>();
   const draftCommentRef = useRef<string | null>(null);
   const editorRef = useRef<AssistantCitationCommentEditorHandle>(null);
+  const citingNextRef = useRef(false);
   const [voiceSetupOpen, setVoiceSetupOpen] = useState(false);
   const commentOpen = commentEditor?.open ?? false;
   const sourceAnchor = commentEditor?.sourceAnchor;
@@ -443,7 +447,9 @@ export function AssistantCitationChip({
               keepMounted
               {...composerFloatingLayerProps}
               side={activeSourceAnchor && !activeSourceAnchor.clickedAt ? "bottom" : "top"}
-              align="end"
+              align={
+                activeSourceAnchor?.wholeBlock && !activeSourceAnchor.clickedAt ? "start" : "end"
+              }
               alignOffset={
                 activeSourceAnchor?.clickedAt
                   ? () => -(saveOffset(commentPopupRef.current)?.x ?? 0)
@@ -510,7 +516,10 @@ export function AssistantCitationChip({
                   ? () => {
                       const focusMovedToControl = focusMovedToControlRef.current;
                       focusMovedToControlRef.current = false;
-                      if (focusMovedToControl) return false;
+                      // The next box takes focus, and the caret stays after its newer chip.
+                      const citingNext = citingNextRef.current;
+                      citingNextRef.current = false;
+                      if (focusMovedToControl || citingNext) return false;
                       const { activeElement, body } = view.document;
                       if (
                         activeElement === body ||
@@ -553,6 +562,20 @@ export function AssistantCitationChip({
                       },
                     }
                   : {})}
+                onSubmitAndCiteNext={(comment) => {
+                  const citeNext = nextBlockCiter(view.document, citation, triggerRef.current);
+                  if (commentEditor.onCancel && !comment.trim()) {
+                    commentEditor.onCancel(citeNext === null);
+                  } else if (!commentEditor.onSave(comment)) {
+                    return false;
+                  } else if (citeNext) {
+                    // A chip opened with its pencil can have the caret anywhere.
+                    commentEditor.onRestoreFocus?.(false);
+                  }
+                  commentEditor.onOpenChange(false);
+                  citingNextRef.current = citeNext?.() ?? false;
+                  return true;
+                }}
                 onCancel={() => {
                   if (commentEditor.onCancel) {
                     commentEditor.onCancel();
