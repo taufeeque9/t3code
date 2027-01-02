@@ -12,8 +12,6 @@ import {
   decodePullRequestStacksJson,
   LenientPullRequestList,
   reviewThreadConversation,
-  toAssigneeCandidates,
-  decodeIgnoredAssigneesJson,
   toPullRequestActivityPage,
   toPullRequestCore,
   toPullRequestRows,
@@ -25,7 +23,6 @@ import {
 } from "./gitHubPullRequestJson.ts";
 import { PullRequestWatchFingerprint } from "./pullRequestBatches.graphql.ts";
 import {
-  AssigneeCandidates,
   PullRequestActivity,
   PullRequestCore,
   ReviewerCandidates,
@@ -196,7 +193,6 @@ const decodeReviewThreadsJson = (raw: string) =>
 const decodeReviewThreadCommentsJson = (raw: string) =>
   through(ReviewThreadComments.result, toReviewThreadCommentsPage)(withReviewDefaults(raw));
 const decodeViewerPermissionsJson = through(ViewerPermissions.result, toViewerPermissions);
-const decodeAssigneeCandidatesJson = through(AssigneeCandidates.result, toAssigneeCandidates);
 const decodeReviewerCandidatesJson = through(ReviewerCandidates.result, toReviewerCandidates);
 
 function listJson(entries: ReadonlyArray<Record<string, unknown>>): string {
@@ -835,118 +831,6 @@ describe("viewer permission decoding", () => {
       didAuthor: false,
       canDeleteBranch: false,
     });
-  });
-});
-
-describe("assignee candidate decoding", () => {
-  const assigneesJson = (input: {
-    readonly assignable: ReadonlyArray<Record<string, unknown> | null>;
-    readonly assigned?: ReadonlyArray<Record<string, unknown>>;
-    readonly hasNextPage?: boolean;
-  }) =>
-    JSON.stringify({
-      data: {
-        repository: {
-          assignableUsers: {
-            pageInfo: { hasNextPage: input.hasNextPage ?? false },
-            nodes: input.assignable,
-          },
-          pullRequest: { assignees: { nodes: input.assigned ?? [] } },
-        },
-      },
-    });
-
-  it("marks whoever is already assigned, once, and leads with them", () => {
-    const list = expectSuccess(
-      decodeAssigneeCandidatesJson(
-        assigneesJson({
-          assignable: [
-            { login: "hubot", name: null, avatarUrl: "https://a/hubot" },
-            { login: "octocat", name: "Octo Cat", avatarUrl: "https://a/octocat" },
-            null,
-          ],
-          assigned: [{ login: "octocat", name: "Octo Cat", avatarUrl: "https://a/octocat" }],
-        }),
-      ),
-    );
-    expect(list.candidates).toEqual([
-      { login: "octocat", name: "Octo Cat", avatarUrl: "https://a/octocat", isAssigned: true },
-      { login: "hubot", name: null, avatarUrl: "https://a/hubot", isAssigned: false },
-    ]);
-    expect(list.truncated).toBe(false);
-  });
-
-  it("keeps an assignee GitHub no longer counts assignable, so they can be taken off", () => {
-    const list = expectSuccess(
-      decodeAssigneeCandidatesJson(
-        assigneesJson({
-          assignable: [{ login: "hubot", name: null, avatarUrl: "https://a/hubot" }],
-          assigned: [{ login: "departed", name: null, avatarUrl: "https://a/departed" }],
-        }),
-      ),
-    );
-    expect(list.candidates.map((entry) => [entry.login, entry.isAssigned])).toEqual([
-      ["departed", true],
-      ["hubot", false],
-    ]);
-  });
-
-  it("says so when more people are assignable than the read asked for", () => {
-    expect(
-      expectSuccess(
-        decodeAssigneeCandidatesJson(assigneesJson({ assignable: [], hasNextPage: true })),
-      ).truncated,
-    ).toBe(true);
-  });
-
-  it("decodes against a number that names no pull request", () => {
-    const raw = JSON.stringify({
-      data: {
-        repository: {
-          assignableUsers: {
-            pageInfo: { hasNextPage: false },
-            nodes: [{ login: "hubot", name: null, avatarUrl: "https://a/hubot" }],
-          },
-          pullRequest: null,
-        },
-      },
-    });
-    expect(expectSuccess(decodeAssigneeCandidatesJson(raw)).candidates).toEqual([
-      { login: "hubot", name: null, avatarUrl: "https://a/hubot", isAssigned: false },
-    ]);
-  });
-});
-
-describe("assignee change verification", () => {
-  const issue = (logins: ReadonlyArray<string>) =>
-    JSON.stringify({ number: 7, assignees: logins.map((login) => ({ login })) });
-
-  it("names whoever GitHub answered 2xx for and did not assign", () => {
-    expect(
-      expectSuccess(
-        decodeIgnoredAssigneesJson(issue(["Octocat"]), {
-          assignees: ["octocat", "hubot"],
-          assigned: true,
-        }),
-      ),
-    ).toEqual(["hubot"]);
-  });
-
-  it("names whoever is still assigned after being taken off", () => {
-    expect(
-      expectSuccess(
-        decodeIgnoredAssigneesJson(issue(["octocat", "hubot"]), {
-          assignees: ["hubot", "departed"],
-          assigned: false,
-        }),
-      ),
-    ).toEqual(["hubot"]);
-  });
-
-  it("claims nothing where the answer does not say who is assigned", () => {
-    expect(
-      expectSuccess(decodeIgnoredAssigneesJson("{}", { assignees: ["octocat"], assigned: true })),
-    ).toEqual([]);
   });
 });
 

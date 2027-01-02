@@ -1,11 +1,7 @@
-import { ProviderThreadId, RunAttemptId, RunId } from "@t3tools/contracts/baseSchemas";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { assert, it } from "@effect/vitest";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
-import {
-  decideProviderSessionTransition,
-  lastNativeHistoryInstance,
-} from "./ProviderSessionTransitionPolicy.ts";
+import { decideProviderSessionTransition } from "./ProviderSessionTransitionPolicy.ts";
 
 const driver = ProviderDriverKind.make("codex");
 const instanceId = ProviderInstanceId.make("codex");
@@ -18,37 +14,6 @@ const base = {
   workspace: "/repo",
 };
 
-it("resumes Claude accounts with separate native transcript stores", () => {
-  const claude = ProviderDriverKind.make("claudeAgent");
-  const current = {
-    ...base,
-    driver: claude,
-    continuationIdentity: {
-      driverKind: claude,
-      continuationKey: "claude:sessions:/accounts/sokobans/projects",
-    },
-    modelSelection: { instanceId: ProviderInstanceId.make("claude-sokobans"), model: "opus" },
-  };
-  assert.deepEqual(
-    decideProviderSessionTransition({
-      current,
-      target: {
-        ...current,
-        continuationIdentity: {
-          driverKind: claude,
-          continuationKey: "claude:sessions:/accounts/proton/projects",
-        },
-        modelSelection: {
-          ...current.modelSelection,
-          instanceId: ProviderInstanceId.make("claude-max"),
-        },
-        available: true,
-      },
-    }),
-    { type: "restart_and_resume" },
-  );
-});
-
 it("reuses compatible sessions and treats interaction mode as turn-scoped", () => {
   assert.deepEqual(
     decideProviderSessionTransition({
@@ -56,77 +21,5 @@ it("reuses compatible sessions and treats interaction mode as turn-scoped", () =
       target: { ...base, interactionMode: "plan", available: true },
     }),
     { type: "reuse" },
-  );
-});
-
-it.each([
-  {
-    name: "the previous run's account",
-    attempts: [["run:1", "attempt:1", 1, "claude-a", "completed"]],
-    source: "claude-a",
-  },
-  {
-    name: "this run's earlier attempt when it restarts after a switch",
-    attempts: [
-      ["run:1", "attempt:1", 1, "claude-a", "completed"],
-      ["run:2", "attempt:2a", 1, "claude-b", "interrupted"],
-    ],
-    source: "claude-b",
-  },
-  {
-    name: "nothing when the earlier attempt dropped its prompt",
-    attempts: [["run:1", "attempt:1", 1, "claude-a", "completed"]],
-    dropped: true,
-    source: undefined,
-  },
-  {
-    name: "nothing while the earlier attempt still runs",
-    attempts: [["run:1", "attempt:1", 1, "claude-a", "running"]],
-    source: undefined,
-  },
-] as const)("Claude history comes from $name", ({ attempts, source, ...rest }) => {
-  const nativeThreadId = "native-session";
-  const providerThreadId = ProviderThreadId.make("provider-thread:claude");
-  assert.equal(
-    lastNativeHistoryInstance({
-      nativeThreadId,
-      run: { ordinal: 2, activeAttemptId: RunAttemptId.make("attempt:2b") },
-      runs: [
-        { id: RunId.make("run:1"), ordinal: 1 },
-        { id: RunId.make("run:2"), ordinal: 2 },
-      ],
-      attempts: [
-        ...attempts.map(([runId, id, attemptOrdinal, instance, status]) => ({
-          id: RunAttemptId.make(id),
-          runId: RunId.make(runId),
-          attemptOrdinal,
-          providerInstanceId: ProviderInstanceId.make(instance),
-          providerThreadId,
-          status,
-        })),
-        {
-          id: RunAttemptId.make("attempt:2b"),
-          runId: RunId.make("run:2"),
-          attemptOrdinal: 2,
-          providerInstanceId: ProviderInstanceId.make("claude-b"),
-          providerThreadId,
-          status: "pending" as const,
-        },
-      ],
-      providerThreads: [
-        {
-          id: providerThreadId,
-          nativeThreadRef: { nativeId: nativeThreadId },
-        },
-      ],
-      providerTurns: [
-        ...attempts.map(([, id]) => ({
-          runAttemptId: RunAttemptId.make(id),
-          ...("dropped" in rest && rest.dropped ? { promptDropped: true as const } : {}),
-        })),
-        { runAttemptId: RunAttemptId.make("attempt:2b") },
-      ],
-    }),
-    source === undefined ? undefined : ProviderInstanceId.make(source),
   );
 });

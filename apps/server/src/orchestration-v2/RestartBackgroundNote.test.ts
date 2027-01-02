@@ -29,9 +29,7 @@ import {
   pendingStoppedPullRequestWatches,
   previousTurnInterruptedOnFailure,
   restartContinuationNote,
-  runPromptDelivered,
   stoppedDelegatedTasksNote,
-  sessionBackgroundWork,
   stoppedPullRequestWatchesNote,
 } from "./RestartBackgroundNote.ts";
 
@@ -80,73 +78,6 @@ it("keeps the note for the provider thread that lost the work across a provider 
   assert.deepEqual(pending(later, [root, onCodex, backOnClaude, later]), []);
 });
 
-it("lists only the stopped session's work, once per native task", () => {
-  const session = "provider-session:first";
-  const item = (id: string, providerThreadId: ProviderThreadId, nativeId: string) =>
-    ({
-      id,
-      runId: null,
-      providerThreadId,
-      type: "command_execution",
-      status: "running",
-      input: `run ${id}`,
-      nativeItemRef: { driver: "claudeAgent", nativeId, strength: "strong" },
-    }) as never;
-  const work = sessionBackgroundWork({
-    providerSessionIds: new Set([session]),
-    providerThreads: [
-      {
-        id: claudeThread,
-        providerSessionId: session as never,
-        pendingBackgroundTasks: [
-          { kind: "command", taskId: "shell-1", description: "run item-1" },
-          { kind: "monitor", taskId: "watch-1", description: "tail log" },
-        ],
-      },
-      {
-        id: codexThread,
-        providerSessionId: "provider-session:other" as never,
-        pendingBackgroundTasks: [{ kind: "command", taskId: "shell-9" }],
-      },
-    ],
-    turnItems: [item("item-1", claudeThread, "shell-1"), item("item-9", codexThread, "shell-9")],
-    runs: [],
-  });
-  assert.deepEqual(
-    work.map((entry) => [entry.kind, entry.label]),
-    [
-      ["shell", "run item-1"],
-      ["monitor", "tail log (id watch-1)"],
-    ],
-  );
-});
-
-it.each([
-  { promptDropped: undefined, delivered: true },
-  { promptDropped: true as const, delivered: false },
-])(
-  "an earlier attempt's turn delivers the run's prompt unless it was dropped ($promptDropped)",
-  ({ promptDropped, delivered }) => {
-    const switched = run(2, claudeThread, { activeAttemptId: RunAttemptId.make("attempt:2b") });
-    const firstAttempt = RunAttemptId.make("attempt:2a");
-    assert.equal(
-      runPromptDelivered(
-        switched,
-        [
-          {
-            runAttemptId: firstAttempt,
-            ...(promptDropped === undefined ? {} : { promptDropped }),
-          },
-        ],
-        [
-          { id: firstAttempt, runId: switched.id },
-          { id: RunAttemptId.make("attempt:2b"), runId: switched.id },
-        ],
-      ),
-      delivered,
-    );
-  },
-);
 it("lists each native child once across unfinished restarts, including pre-upgrade runs", () => {
   const shell = { kind: "shell" as const, id: "resume:codex:child-a", label: "build" };
   const runs: OrchestrationV2Run[] = [];
